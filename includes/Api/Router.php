@@ -337,6 +337,22 @@ final class Router {
                 ],
             ],
         ] );
+        register_rest_route( self::NAMESPACE, '/pages/(?P<id>\d+)/status', [
+            [
+                'methods'             => 'PUT',
+                'callback'            => [ $pages, 'update_page_status' ],
+                'permission_callback' => '__return_true',
+                'args'                => [
+                    'id'     => [ 'type' => 'integer', 'required' => true ],
+                    'status' => [
+                        'type'              => 'string',
+                        'enum'              => [ 'publish', 'draft', 'pending', 'private' ],
+                        'default'           => 'publish',
+                        'sanitize_callback' => 'sanitize_key',
+                    ],
+                ],
+            ],
+        ] );
         register_rest_route( self::NAMESPACE, '/pages/(?P<id>\d+)/widgets/(?P<widget_id>[a-zA-Z0-9]+)', [
             [
                 'methods'             => 'PATCH',

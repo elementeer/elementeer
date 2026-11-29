@@ -17,6 +17,9 @@
         <testsuite name="NativeBuilderIntrospection">
             <file>tests/NativeBuilderIntrospectionTest.php</file>
         </testsuite>
+        <testsuite name="PageStatus">
+            <file>tests/PageStatusTest.php</file>
+        </testsuite>
     </testsuites>
     <source>
         <include>
