@@ -3,7 +3,7 @@ Contributors: elementeer
 Tags: elementor, mcp, ai, rest-api, template-management
 Requires at least: 6.0
 Tested up to: 6.5
-Stable tag: 2.5.0
+Stable tag: 2.5.1
 Requires PHP: 8.0
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -72,6 +72,9 @@ Use the dedicated `/wp-json/elementeer/v1/library/import` endpoint with a `libra
 Yes. When Vamerli Studio is active alongside this plugin, the activation mode switches to `vamerli-embedded` or `vamerli-agency`, unlocking additional governance features.
 
 == Changelog ==
+
+= 2.5.1 =
+* Exports the canonical Forgejo base URL and release notes in the release workflow so the packaged plugin archive attaches to both canonical Forgejo and the public GitHub mirror.
 
 = 2.5.0 =
 * Adds native Elementor builder introspection and widget control schema validation endpoints.
