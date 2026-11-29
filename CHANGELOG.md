@@ -2,6 +2,13 @@
 
 Release notes for Elementeer. The ops-engine reads the section of the tag being released (for example `v2.4.1` reads `## 2.4.1`) and posts it as the release body. Older history is in the changelog section of `readme.txt`.
 
+## 2.5.0 — 2026-11-29
+
+- Native Elementor builder introspection and widget control schema validation endpoints.
+- Page structure and theme shell ownership endpoints for deterministic layout and canvas control.
+- Strict Theme Builder display-condition conflict checks (`409` overlap detection) to prevent ambiguous template routing.
+- Additive REST endpoints aligned with Elementeer 2.5 native delivery.
+
 ## 2.4.1 — 2026-11-18
 
 - No functional change to the plugin.
