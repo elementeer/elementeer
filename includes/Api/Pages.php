@@ -280,6 +280,62 @@ final class Pages {
     }
 
     /**
+     * PUT /pages/{id}/status
+     *
+     * Updates the post_status of a page/post (e.g. draft -> publish).
+     * Captures a snapshot before mutating and clears Elementor's CSS cache if active.
+     * Requires 'content-structure:write' capability.
+     */
+    public function update_page_status( WP_REST_Request $request ): WP_REST_Response|WP_Error {
+        $auth = $this->auth->authorize( $request, 'content-structure:write' );
+        if ( is_wp_error( $auth ) ) {
+            return $auth;
+        }
+
+        $id = (int) $request->get_param( 'id' );
+
+        $protected = SiteMemory::refuseIfProtected( $id );
+        if ( $protected !== null ) {
+            return $protected;
+        }
+
+        $post = get_post( $id );
+        if ( ! $post || $post->post_status === 'trash' ) {
+            return new WP_Error( 'not_found', 'Post not found.', [ 'status' => 404 ] );
+        }
+
+        $body   = $request->get_json_params() ?: [];
+        $status = sanitize_key( (string) ( $body['status'] ?? $request->get_param( 'status' ) ?? 'publish' ) );
+
+        $allowed_statuses = [ 'publish', 'draft', 'pending', 'private' ];
+        if ( ! in_array( $status, $allowed_statuses, true ) ) {
+            return new WP_Error(
+                'invalid_status',
+                sprintf( 'Invalid status "%s". Must be one of: %s.', $status, implode( ', ', $allowed_statuses ) ),
+                [ 'status' => 400 ]
+            );
+        }
+
+        Snapshots::capture( $id, Sessions::resolveFromRequest( $request ) );
+
+        $result = wp_update_post( [ 'ID' => $id, 'post_status' => $status ], true );
+        if ( is_wp_error( $result ) ) {
+            return $result;
+        }
+
+        if ( class_exists( '\Elementor\Plugin' ) ) {
+            \Elementor\Plugin::$instance->files_manager->clear_cache();
+        }
+
+        return new WP_REST_Response( [
+            'id'        => $id,
+            'status'    => $status,
+            'permalink' => (string) get_permalink( $id ),
+            'updated'   => true,
+        ], 200 );
+    }
+
+    /**
      * POST /pages/{id}/widgets/batch
      *
      * Atomic multi-widget mutation in one transaction.
