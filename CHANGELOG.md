@@ -2,6 +2,10 @@
 
 Release notes for Elementeer. The ops-engine reads the section of the tag being released (for example `v2.4.1` reads `## 2.4.1`) and posts it as the release body. Older history is in the changelog section of `readme.txt`.
 
+## 2.5.1 — 2026-11-29
+
+- Export the canonical Forgejo base URL and release notes file in the release workflow so the packaged plugin archive attaches to both canonical Forgejo and the public GitHub mirror.
+
 ## 2.5.0 — 2026-11-29
 
 - Native Elementor builder introspection and widget control schema validation endpoints.

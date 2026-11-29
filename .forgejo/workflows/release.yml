@@ -78,6 +78,50 @@ jobs:
             https://github.com/LangeVC/ops-engine/releases/download/v3.7.4/ops_engine-3.7.4-py3-none-any.whl
           echo "ENGINE_VENV=$ENGINE_VENV" >> "$GITHUB_ENV"
 
+      - name: Extract release notes from CHANGELOG
+        env:
+          TAG_NAME: "${{ github.ref_name }}"
+        run: |
+          set -euo pipefail
+          NOTES_FILE="$RUNNER_TEMP/release-notes.txt"
+          python3 - "$TAG_NAME" "$NOTES_FILE" <<'PY'
+          import re
+          import sys
+
+          HEADER_PATTERN = re.compile(
+              r"^##\s+"
+              r"(?:\[)?(?:[\w-]+\s+)?v?"
+              r"(\d+\.\d+\.\d+(?:[-.\w]*)?)"
+              r"(?:\])?"
+              r".*$",
+              re.MULTILINE,
+          )
+
+          tag, out = sys.argv[1], sys.argv[2]
+          version = tag.lstrip("v")
+          with open("CHANGELOG.md", encoding="utf-8") as fh:
+              content = fh.read()
+          matches = list(HEADER_PATTERN.finditer(content))
+          for idx, m in enumerate(matches):
+              if m.group(1) == version:
+                  end = matches[idx + 1].start() if idx + 1 < len(matches) else len(content)
+                  notes = content[m.end():end].strip()
+                  break
+          else:
+              notes = ""
+          if not notes:
+              sys.stderr.write(
+                  "MissingChangelogEntryError: no non-empty '## %s' section in "
+                  "CHANGELOG.md; a release with no notes would post commit "
+                  "subjects, so the release is refused.\n" % version
+              )
+              sys.exit(2)
+          with open(out, "w", encoding="utf-8") as fh:
+              fh.write(notes)
+          sys.stdout.write("notes: %d bytes for %s\n" % (len(notes), tag))
+          PY
+          echo "NOTES_FILE=$NOTES_FILE" >> "$GITHUB_ENV"
+
       - name: Stage ZIP for engine attach
         run: |
           # The engine attaches every regular file in the directory it is
@@ -105,6 +149,7 @@ jobs:
       - name: Attach ZIP to release on both forges
         env:
           TAG_NAME: "${{ github.ref_name }}"
+          FORGEJO_BASE_URL: "${{ github.server_url }}"
           FORGEJO_TOKEN: "${{ secrets.GITHUB_TOKEN }}"
           GH_MIRROR_TOKEN: "${{ secrets.GH_MIRROR_TOKEN }}"
         run: |
@@ -115,7 +160,8 @@ jobs:
             --tag "$TAG_NAME" \
             --artifacts release-assets \
             --repo-dir . \
-            --name-template "$NAME_TEMPLATE"
+            --name-template "$NAME_TEMPLATE" \
+            --notes-file "$NOTES_FILE"
 
       # The release object is not created here, and this workflow is now the
       # only writer on the Forgejo side: .github/workflows/release-github.yml
