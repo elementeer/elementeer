@@ -92,6 +92,15 @@ final class Pages {
             );
         }
 
+        $ctrl_err = $this->validate_widget_write(
+            (string) ( $before['widgetType'] ?? ( $before['elType'] ?? '' ) ),
+            $settings,
+            $body
+        );
+        if ( $ctrl_err !== null ) {
+            return $ctrl_err;
+        }
+
         if ( $is_dry_run ) {
             $report = $doc->dryRun( [ [ 'widget_id' => $widget_id, 'settings' => $settings ] ] );
             $report['post_id']     = $id;
@@ -177,6 +186,7 @@ final class Pages {
                 'post_id'        => $id,
                 'post_title'     => $post->post_title,
                 'post_type'      => $post->post_type,
+                'post_status'    => $post->post_status,
                 'element_count'  => count( $data ),
                 'elements'       => $elements,
             ] );
@@ -192,22 +202,24 @@ final class Pages {
                 );
             }
             return new WP_REST_Response( [
-                'post_id'    => $id,
-                'post_title' => $post->post_title,
-                'index'      => $index,
-                'element'    => $data[ $index ],
+                'post_id'     => $id,
+                'post_title'  => $post->post_title,
+                'post_status' => $post->post_status,
+                'index'       => $index,
+                'element'     => $data[ $index ],
             ] );
         }
 
         // Default — return full elementor_data
         $doc = ElementorDocument::load( $id );
         return new WP_REST_Response( [
-            'post_id'       => $id,
-            'post_title'    => $post->post_title,
-            'post_type'     => $post->post_type,
-            'element_count' => count( $data ),
+            'post_id'        => $id,
+            'post_title'     => $post->post_title,
+            'post_type'      => $post->post_type,
+            'post_status'    => $post->post_status,
+            'element_count'  => count( $data ),
             'elementor_data' => $data,
-            'content_hash'  => $doc->contentHash(),
+            'content_hash'   => $doc->contentHash(),
         ] );
     }
 
@@ -334,6 +346,17 @@ final class Pages {
             $settings = $op['settings'] ?? null;
             if ( $w_id === '' || ! is_array( $settings ) || empty( $settings ) ) {
                 return new WP_Error( 'invalid_operation', 'Each operation needs widget_id (string) and settings (non-empty object).', [ 'status' => 400 ] );
+            }
+            $existing = $doc->findById( $w_id );
+            if ( $existing !== null ) {
+                $ctrl_err = $this->validate_widget_write(
+                    (string) ( $existing['widgetType'] ?? ( $existing['elType'] ?? '' ) ),
+                    $settings,
+                    $body
+                );
+                if ( $ctrl_err !== null ) {
+                    return $ctrl_err;
+                }
             }
             $patches[] = [ 'widget_id' => $w_id, 'settings' => $settings ];
         }
@@ -485,6 +508,17 @@ final class Pages {
 
         $doc = ElementorDocument::loadWithHashGuard( $id, $content_hash );
         if ( is_wp_error( $doc ) ) return $doc;
+
+        if ( is_array( $widget['settings'] ?? null ) && ! empty( $widget['settings'] ) ) {
+            $ctrl_err = $this->validate_widget_write(
+                (string) ( $widget['widgetType'] ?? ( $widget['elType'] ?? '' ) ),
+                $widget['settings'],
+                $body
+            );
+            if ( $ctrl_err !== null ) {
+                return $ctrl_err;
+            }
+        }
 
         if ( $is_dry_run ) {
             $clone = ElementorDocument::fromArray( $id, $doc->toArray() );
@@ -794,5 +828,18 @@ final class Pages {
             'global_references' => $global_refs,
             'new_hash'          => $doc->contentHash(),
         ], 200 );
+    }
+
+    private function validate_widget_write( string $widget_type, array $settings, array $body ): ?WP_Error {
+        if ( ( $body['validate_controls'] ?? true ) === false ) {
+            return null;
+        }
+        $should_validate = (bool) ( $body['validate_controls'] ?? false )
+            || ( $widget_type !== '' && NativeBuilderIntrospection::is_known_widget_type( $widget_type ) );
+        if ( ! $should_validate ) {
+            return null;
+        }
+        $check = NativeBuilderIntrospection::validate_widget_controls( $widget_type, $settings );
+        return is_wp_error( $check ) ? $check : null;
     }
 }

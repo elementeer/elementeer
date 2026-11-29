@@ -11,6 +11,8 @@ final class Router {
 
     public const NAMESPACE = 'elementeer/v1';
 
+    public const REST_NAMESPACE = 'elementeer-rest/v1';
+
     public static function register(): void {
         $templates = new Templates();
         $theme_builder = new ThemeBuilder();
@@ -1311,6 +1313,79 @@ final class Router {
                 'permission_callback' => '__return_true',
             ],
         ] );
+
+        // ------------------------------------------------------------------ //
+        // Native Builder Introspection, Control Validation & Shell Ownership
+        // ------------------------------------------------------------------ //
+        $nativeBuilder = new NativeBuilderIntrospection();
+        register_rest_route( self::NAMESPACE, '/native-builder/stack-versions', [
+            [
+                'methods'             => 'GET',
+                'callback'            => [ $nativeBuilder, 'get_stack_versions' ],
+                'permission_callback' => '__return_true',
+            ],
+        ] );
+        register_rest_route( self::NAMESPACE, '/native-builder/widgets', [
+            [
+                'methods'             => 'GET',
+                'callback'            => [ $nativeBuilder, 'list_widget_controls' ],
+                'permission_callback' => '__return_true',
+            ],
+        ] );
+        register_rest_route( self::NAMESPACE, '/native-builder/widgets/(?P<widget_type>[a-zA-Z0-9_-]+)/controls', [
+            [
+                'methods'             => 'GET',
+                'callback'            => [ $nativeBuilder, 'get_widget_controls' ],
+                'permission_callback' => '__return_true',
+                'args'                => [
+                    'widget_type' => [ 'type' => 'string', 'required' => true ],
+                ],
+            ],
+        ] );
+        register_rest_route( self::NAMESPACE, '/native-builder/widgets/validate', [
+            [
+                'methods'             => 'POST',
+                'callback'            => [ $nativeBuilder, 'validate_widget_controls_endpoint' ],
+                'permission_callback' => '__return_true',
+            ],
+        ] );
+        register_rest_route( self::NAMESPACE, '/native-builder/theme-builder', [
+            [
+                'methods'             => 'GET',
+                'callback'            => [ $nativeBuilder, 'get_theme_builder_status' ],
+                'permission_callback' => '__return_true',
+            ],
+        ] );
+        register_rest_route( self::NAMESPACE, '/native-builder/pages/(?P<id>\d+)/spec', [
+            [
+                'methods'             => 'GET',
+                'callback'            => [ $nativeBuilder, 'get_page_native_spec' ],
+                'permission_callback' => '__return_true',
+                'args'                => [
+                    'id' => [ 'type' => 'integer', 'required' => true ],
+                ],
+            ],
+        ] );
+        register_rest_route( self::NAMESPACE, '/pages/(?P<id>\d+)/shell', [
+            [
+                'methods'             => 'GET',
+                'callback'            => [ $nativeBuilder, 'get_page_shell' ],
+                'permission_callback' => '__return_true',
+                'args'                => [
+                    'id' => [ 'type' => 'integer', 'required' => true ],
+                ],
+            ],
+            [
+                'methods'             => 'PUT',
+                'callback'            => [ $nativeBuilder, 'update_page_shell' ],
+                'permission_callback' => '__return_true',
+                'args'                => [
+                    'id' => [ 'type' => 'integer', 'required' => true ],
+                ],
+            ],
+        ] );
+
+        NativeBuilderIntrospection::register_rest_alias_routes( $nativeBuilder );
 
         do_action( 'elementeer_register_pro_routes' );
         do_action( 'elementeer_register_addons', \Elementeer\MCP\Addons\Registry::get_instance() );
