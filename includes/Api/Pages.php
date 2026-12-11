@@ -220,6 +220,7 @@ final class Pages {
             'element_count'  => count( $data ),
             'elementor_data' => $data,
             'content_hash'   => $doc->contentHash(),
+            'content_hash_spec' => ElementorDocument::contentHashSpec(),
         ] );
     }
 

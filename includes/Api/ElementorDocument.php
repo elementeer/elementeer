@@ -213,12 +213,46 @@ class ElementorDocument {
 		return empty( $this->data );
 	}
 
+	/** Version tag of the canonical form below; part of the hashed bytes. */
+	public const CONTENT_HASH_TAG = 'elementeer-content-hash-v1';
+
 	/**
-	 * Canonical content hash for concurrency control.
-	 * md5 of the serialised, un-prettified JSON.
+	 * The single definition of the content_hash (ELM-RENDER-002, decision D1).
+	 *
+	 * Canonical form v1, hashed with SHA-256 (64 lowercase hex characters):
+	 *
+	 *   CONTENT_HASH_TAG "\n" <post id> "\n" <canonical JSON of the elements>
+	 *
+	 * Canonical JSON: associative arrays are sorted by key (recursively, byte
+	 * order), lists keep their order, encoded with JSON_UNESCAPED_SLASHES and
+	 * JSON_UNESCAPED_UNICODE. The result does not depend on key order. The
+	 * post id binds the hash to the page, so two pages with identical
+	 * elements yield different hashes.
 	 */
+	public function canonicalForm(): string {
+		return self::CONTENT_HASH_TAG . "\n" . $this->postId . "\n"
+			. \json_encode( self::sortKeys( $this->data ), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE );
+	}
+
+	/** Content hash for concurrency control: SHA-256 over canonicalForm(). */
 	public function contentHash(): string {
-		return \md5( \wp_json_encode( $this->data ) );
+		return \hash( 'sha256', $this->canonicalForm() );
+	}
+
+	/** Machine-readable description of the hash, returned next to content_hash on the read path. */
+	public static function contentHashSpec(): array {
+		return [ 'algorithm' => 'sha256', 'length' => 64, 'canonical_form' => 'v1' ];
+	}
+
+	private static function sortKeys( mixed $value ): mixed {
+		if ( ! \is_array( $value ) ) {
+			return $value;
+		}
+		$out = \array_map( [ self::class, 'sortKeys' ], $value );
+		if ( ! \array_is_list( $out ) ) {
+			\ksort( $out, SORT_STRING );
+		}
+		return $out;
 	}
 
 	/**
