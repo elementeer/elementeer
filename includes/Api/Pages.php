@@ -187,6 +187,8 @@ final class Pages {
                 'post_title'     => $post->post_title,
                 'post_type'      => $post->post_type,
                 'post_status'    => $post->post_status,
+                'post_modified'     => $post->post_modified ?? '',
+                'post_modified_gmt' => $post->post_modified_gmt ?? '',
                 'element_count'  => count( $data ),
                 'elements'       => $elements,
             ] );
@@ -205,6 +207,8 @@ final class Pages {
                 'post_id'     => $id,
                 'post_title'  => $post->post_title,
                 'post_status' => $post->post_status,
+                'post_modified'     => $post->post_modified ?? '',
+                'post_modified_gmt' => $post->post_modified_gmt ?? '',
                 'index'       => $index,
                 'element'     => $data[ $index ],
             ] );
@@ -217,6 +221,8 @@ final class Pages {
             'post_title'     => $post->post_title,
             'post_type'      => $post->post_type,
             'post_status'    => $post->post_status,
+            'post_modified'     => $post->post_modified ?? '',
+            'post_modified_gmt' => $post->post_modified_gmt ?? '',
             'element_count'  => count( $data ),
             'elementor_data' => $data,
             'content_hash'   => $doc->contentHash(),
