@@ -13,7 +13,60 @@ final class Router {
 
     public const REST_NAMESPACE = 'elementeer-rest/v1';
 
+    /**
+     * Turn a Throwable raised inside an Elementeer REST callback into a JSON
+     * error envelope (ELM-API-002). Runs after WordPress validated the request
+     * and checked the route permission, so no check is bypassed.
+     *
+     * Filter: rest_dispatch_request.
+     *
+     * @param mixed           $dispatch_result Non-null when another filter already handled the request.
+     * @param \WP_REST_Request $request
+     * @param string          $route           Matched route regex.
+     * @param array           $handler         Matched handler (callback, args, ...).
+     * @return mixed
+     */
+    public static function guard_dispatch( $dispatch_result, $request, $route, $handler ) {
+        if ( null !== $dispatch_result ) {
+            return $dispatch_result;
+        }
+
+        $route = (string) $route;
+        if ( ! str_starts_with( $route, '/' . self::NAMESPACE ) && ! str_starts_with( $route, '/' . self::REST_NAMESPACE ) ) {
+            return null;
+        }
+
+        $callback = is_array( $handler ) ? ( $handler['callback'] ?? null ) : null;
+        if ( ! is_callable( $callback ) ) {
+            return null;
+        }
+
+        try {
+            return call_user_func( $callback, $request );
+        } catch ( \Throwable $e ) {
+            $debug   = defined( 'WP_DEBUG' ) && WP_DEBUG;
+            $message = $e->getMessage();
+            if ( ! $debug && defined( 'ABSPATH' ) && '' !== (string) ABSPATH ) {
+                $message = str_replace( (string) ABSPATH, '', $message );
+            }
+
+            $data = [
+                'status'          => 500,
+                'route'           => $route,
+                'exception_class' => get_class( $e ),
+            ];
+            if ( $debug ) {
+                $data['file'] = $e->getFile();
+                $data['line'] = $e->getLine();
+            }
+
+            return new \WP_Error( 'elementeer_exception', $message, $data );
+        }
+    }
+
     public static function register(): void {
+        add_filter( 'rest_dispatch_request', [ self::class, 'guard_dispatch' ], 10, 4 );
+
         $templates = new Templates();
         $theme_builder = new ThemeBuilder();
         $translation = new Translation();
