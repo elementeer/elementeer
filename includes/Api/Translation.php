@@ -183,10 +183,13 @@ final class Translation {
 			}
 
 			// Translations: WPML provides these as filters (apply_filters), not as functions.
+			// 'outdated' is never produced here: WPML does not deliver it through these filters.
+			$resolved = false;
 			$trid = \apply_filters( 'wpml_element_trid', null, $post->ID, 'post_' . $post->post_type );
 			if ( $trid ) {
 				$translation_objects = \apply_filters( 'wpml_get_element_translations', null, $trid, 'post_' . $post->post_type );
-				if ( \is_array( $translation_objects ) ) {
+				if ( \is_array( $translation_objects ) && ! empty( $translation_objects ) ) {
+					$resolved = true;
 					foreach ( $translation_objects as $lang => $trans ) {
 						if ( empty( $trans->element_id ) || (int) $trans->element_id === (int) $post->ID ) {
 							continue;
@@ -195,7 +198,7 @@ final class Translation {
 						if ( $trans_post ) {
 							$translations[] = [
 								'language'      => $lang,
-								'status'        => ! empty( $trans->needs_update ) ? 'outdated' : 'translated',
+								'status'        => 'translated',
 								'post_id'       => $trans_post->ID,
 								'post_title'    => \get_the_title( $trans_post ),
 								'last_modified' => $trans_post->post_modified,
@@ -220,7 +223,7 @@ final class Translation {
 				if ( ! $found ) {
 					$translations[] = [
 						'language' => $lang,
-						'status'   => 'missing',
+						'status'   => $resolved ? 'missing' : 'unknown',
 					];
 				}
 			}
@@ -315,6 +318,7 @@ final class Translation {
 		$total_translated = 0;
 		$total_missing = 0;
 		$total_outdated = 0;
+		$total_unknown = 0;
 
 		foreach ( $matrix as $item ) {
 			foreach ( $item['translations'] as $trans ) {
@@ -324,17 +328,22 @@ final class Translation {
 					$total_missing++;
 				} elseif ( $trans['status'] === 'outdated' ) {
 					$total_outdated++;
+				} elseif ( $trans['status'] === 'unknown' ) {
+					$total_unknown++;
 				}
 			}
 		}
 
-		$coverage_percent = $total_posts > 0 ? ( $total_translated / ( $total_posts * max( count( $item['translations'] ?? [] ), 1 ) ) ) * 100 : 0;
+		// Cells whose status could not be determined (unknown) are excluded from the percentage.
+		$decided = $total_translated + $total_missing;
+		$coverage_percent = $decided > 0 ? ( $total_translated / $decided ) * 100 : 0;
 
 		return [
 			'total_posts'       => $total_posts,
 			'total_translated'  => $total_translated,
 			'total_missing'     => $total_missing,
 			'total_outdated'    => $total_outdated,
+			'total_unknown'     => $total_unknown,
 			'coverage_percent'  => $coverage_percent,
 		];
 	}
