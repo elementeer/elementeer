@@ -108,7 +108,7 @@ final class Translation {
 		}
 
 		// For WPML
-		if ( $plugin === 'WPML' && \function_exists( 'icl_get_languages' ) && \function_exists( 'wpml_get_language_information' ) ) {
+		if ( $plugin === 'WPML' && \function_exists( 'icl_get_languages' ) ) {
 			return $this->build_wpml_matrix( $languages );
 		}
 
@@ -173,33 +173,33 @@ final class Translation {
 			$translations = [];
 			$post_language = '';
 
-			// Get post language info
-			if ( \function_exists( 'wpml_get_language_information' ) ) {
+			// Post language: WPML exposes this as a filter; the legacy function is a fallback.
+			$lang_info = \apply_filters( 'wpml_post_language_details', null, $post->ID );
+			if ( ! \is_array( $lang_info ) && \function_exists( 'wpml_get_language_information' ) ) {
 				$lang_info = \wpml_get_language_information( null, $post->ID );
-				if ( \is_array( $lang_info ) && isset( $lang_info['language_code'] ) ) {
-					$post_language = $lang_info['language_code'];
-				}
+			}
+			if ( \is_array( $lang_info ) && isset( $lang_info['language_code'] ) ) {
+				$post_language = $lang_info['language_code'];
 			}
 
-			// Get translations
-			if ( \function_exists( 'icl_get_languages' ) && \function_exists( 'wpml_get_element_translations' ) ) {
-				$trid = \apply_filters( 'wpml_element_trid', null, $post->ID, 'post_' . $post->post_type );
-				if ( $trid ) {
-					$translation_objects = \apply_filters( 'wpml_get_element_translations', null, $trid, 'post_' . $post->post_type );
-					if ( \is_array( $translation_objects ) ) {
-						foreach ( $translation_objects as $lang => $trans ) {
-							if ( ! empty( $trans->element_id ) ) {
-								$trans_post = \get_post( $trans->element_id );
-								if ( $trans_post ) {
-									$translations[] = [
-										'language'      => $lang,
-										'status'        => 'translated',
-										'post_id'       => $trans_post->ID,
-										'post_title'    => \get_the_title( $trans_post ),
-										'last_modified' => $trans_post->post_modified,
-									];
-								}
-							}
+			// Translations: WPML provides these as filters (apply_filters), not as functions.
+			$trid = \apply_filters( 'wpml_element_trid', null, $post->ID, 'post_' . $post->post_type );
+			if ( $trid ) {
+				$translation_objects = \apply_filters( 'wpml_get_element_translations', null, $trid, 'post_' . $post->post_type );
+				if ( \is_array( $translation_objects ) ) {
+					foreach ( $translation_objects as $lang => $trans ) {
+						if ( empty( $trans->element_id ) || (int) $trans->element_id === (int) $post->ID ) {
+							continue;
+						}
+						$trans_post = \get_post( $trans->element_id );
+						if ( $trans_post ) {
+							$translations[] = [
+								'language'      => $lang,
+								'status'        => ! empty( $trans->needs_update ) ? 'outdated' : 'translated',
+								'post_id'       => $trans_post->ID,
+								'post_title'    => \get_the_title( $trans_post ),
+								'last_modified' => $trans_post->post_modified,
+							];
 						}
 					}
 				}
