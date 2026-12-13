@@ -3,7 +3,7 @@ Contributors: elementeer
 Tags: elementor, mcp, ai, rest-api, template-management
 Requires at least: 6.0
 Tested up to: 6.5
-Stable tag: 2.5.2
+Stable tag: 2.6.0
 Requires PHP: 8.0
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -72,6 +72,14 @@ Use the dedicated `/wp-json/elementeer/v1/library/import` endpoint with a `libra
 Yes. When Vamerli Studio is active alongside this plugin, the activation mode switches to `vamerli-embedded` or `vamerli-agency`, unlocking additional governance features.
 
 == Changelog ==
+
+= 2.6.0 =
+* Fixes the wizard routes, which failed on every call because the assessment was requested without its REST request (`wizard_health` returned the raw WordPress error page).
+* Answers a REST callback that throws with a structured JSON error (`elementeer_exception`) instead of an HTML error page.
+* Returns `post_modified` and `post_modified_gmt` in `get_page_data`.
+* Returns one `content_hash` (SHA-256, canonical form v1, 64 characters instead of 32) with a `content_hash_spec` description.
+* Reads WPML translation status through its filters: reports `unknown` when WPML returns nothing, corrects `coverage_percent`; `outdated` is not available.
+* Runs every test file in `tests/` through a directory suite.
 
 = 2.5.2 =
 * Adds `PUT /pages/{id}/status` REST route for updating Elementor page publication status (`publish`, `draft`, `pending`, `private`) with capability checks, snapshot capture, and Elementor CSS cache clearing.
