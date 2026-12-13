@@ -38,9 +38,11 @@ final class Wizards {
 			return $auth;
 		}
 
-		// Get cached assessment data (in a real implementation, this would come from a transient)
-		// Get cached assessment data
-		$assessment = $this->get_cached_assessment();
+		// Cached assessment data (transient), built from the authorized request.
+		$assessment = $this->get_cached_assessment( $request );
+		if ( \is_wp_error( $assessment ) ) {
+			return $assessment;
+		}
 
 		// Map wizard ID to class name
 		$class_map = [
@@ -123,23 +125,36 @@ final class Wizards {
 	/**
 	 * Get cached assessment data from transient or fresh from Assessment API.
 	 *
-	 * @return array
+	 * The assessment handler needs the (already authorized) request, so it is
+	 * passed through. Only the plain data array is cached, never the response.
+	 *
+	 * @param WP_REST_Request $request
+	 * @return array|WP_Error
 	 */
-	private function get_cached_assessment(): array {
-		$transient_key = "elementeer_assessment_cache";
-		$cached = \get_transient( $transient_key );
-		
-		if ( $cached !== false ) {
-			return (array) $cached;
+	private function get_cached_assessment( WP_REST_Request $request ): array|WP_Error {
+		$transient_key = 'elementeer_assessment_cache';
+		$cached        = \get_transient( $transient_key );
+
+		if ( \is_array( $cached ) ) {
+			return $cached;
 		}
-		
-		// No cached data, fetch fresh assessment
-		$assessment_api = new Assessment();
-		$assessment = $assessment_api->get_assessment();
-		
-		// Cache for 1 hour
+
+		$response = ( new Assessment() )->get_assessment( $request );
+		if ( \is_wp_error( $response ) ) {
+			return $response;
+		}
+
+		$assessment = $response instanceof WP_REST_Response ? $response->get_data() : $response;
+		if ( ! \is_array( $assessment ) ) {
+			return new WP_Error(
+				'elementeer_wizard_assessment_failed',
+				'The site assessment returned no usable data.',
+				[ 'status' => 500 ]
+			);
+		}
+
 		\set_transient( $transient_key, $assessment, HOUR_IN_SECONDS );
-		
+
 		return $assessment;
 	}
 }

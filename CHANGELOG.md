@@ -2,6 +2,15 @@
 
 Release notes for Elementeer. The ops-engine reads the section of the tag being released (for example `v2.4.1` reads `## 2.4.1`) and posts it as the release body. Older history is in the changelog section of `readme.txt`.
 
+## 2.6.0 — 2026-12-13
+
+- Fix the wizard routes: `Wizards::get_cached_assessment()` called `Assessment::get_assessment()` without its required `WP_REST_Request`, a fatal error on every wizard route (`wizard_health` returned the raw WordPress error page). The request is now passed through, the cached value is plain data and a `WP_Error` is propagated.
+- Answer a REST callback that throws with a structured JSON error (`elementeer_exception`, HTTP 500, route, exception class, message) instead of the HTML error page. File and line are included only under `WP_DEBUG`.
+- Return `post_modified` and `post_modified_gmt` in `get_page_data`.
+- Return one `content_hash` per page: SHA-256 over a key-order-independent canonical form bound to the page id, described by the new `content_hash_spec` (`algorithm: sha256`, `length: 64`, `canonical_form: v1`). The value is 64 characters instead of the previous 32, so callers that stored or compared the old hash must refresh it.
+- Read WPML translation status through its filters instead of `function_exists()`, so translated posts are no longer all reported as missing. A post for which WPML returns nothing is now `unknown` rather than `missing`; the summary gains an additive `total_unknown` and `coverage_percent` is translated over translated plus missing. The status `outdated` is not produced, because WPML does not deliver it through these filters.
+- Run every `*Test.php` in `tests/` through a directory suite in `phpunit.xml.dist`.
+
 ## 2.5.2 — 2026-11-29
 
 - Add `PUT /pages/{id}/status` REST route to update Elementor page post status (`publish`, `draft`, `pending`, `private`) with `content-structure:write` authorization, snapshot capture, and Elementor CSS cache clearing.
