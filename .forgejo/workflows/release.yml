@@ -4,6 +4,13 @@ on:
     tags:
       - 'v*'
 
+# Runs for the same tag queue instead of racing on the release object and its
+# assets (the MCP repo's v2.5.7 release showed such a race). A queued run is
+# never cancelled.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   validate:
     runs-on: ubuntu-latest
