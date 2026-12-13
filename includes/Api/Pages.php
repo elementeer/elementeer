@@ -92,6 +92,15 @@ final class Pages {
             );
         }
 
+        $ctrl_err = $this->validate_widget_write(
+            (string) ( $before['widgetType'] ?? ( $before['elType'] ?? '' ) ),
+            $settings,
+            $body
+        );
+        if ( $ctrl_err !== null ) {
+            return $ctrl_err;
+        }
+
         if ( $is_dry_run ) {
             $report = $doc->dryRun( [ [ 'widget_id' => $widget_id, 'settings' => $settings ] ] );
             $report['post_id']     = $id;
@@ -177,6 +186,7 @@ final class Pages {
                 'post_id'        => $id,
                 'post_title'     => $post->post_title,
                 'post_type'      => $post->post_type,
+                'post_status'    => $post->post_status,
                 'element_count'  => count( $data ),
                 'elements'       => $elements,
             ] );
@@ -192,22 +202,24 @@ final class Pages {
                 );
             }
             return new WP_REST_Response( [
-                'post_id'    => $id,
-                'post_title' => $post->post_title,
-                'index'      => $index,
-                'element'    => $data[ $index ],
+                'post_id'     => $id,
+                'post_title'  => $post->post_title,
+                'post_status' => $post->post_status,
+                'index'       => $index,
+                'element'     => $data[ $index ],
             ] );
         }
 
         // Default — return full elementor_data
         $doc = ElementorDocument::load( $id );
         return new WP_REST_Response( [
-            'post_id'       => $id,
-            'post_title'    => $post->post_title,
-            'post_type'     => $post->post_type,
-            'element_count' => count( $data ),
+            'post_id'        => $id,
+            'post_title'     => $post->post_title,
+            'post_type'      => $post->post_type,
+            'post_status'    => $post->post_status,
+            'element_count'  => count( $data ),
             'elementor_data' => $data,
-            'content_hash'  => $doc->contentHash(),
+            'content_hash'   => $doc->contentHash(),
         ] );
     }
 
@@ -251,6 +263,8 @@ final class Pages {
             );
         }
 
+        Snapshots::capture( $id, Sessions::resolveFromRequest( $request ) );
+
         $encoded = wp_json_encode( $body['elementor_data'] );
         update_post_meta( $id, '_elementor_data', wp_slash( $encoded ) );
 
@@ -263,6 +277,62 @@ final class Pages {
         wp_update_post( [ 'ID' => $id ] );
 
         return new WP_REST_Response( [ 'id' => $id, 'updated' => true ], 200 );
+    }
+
+    /**
+     * PUT /pages/{id}/status
+     *
+     * Updates the post_status of a page/post (e.g. draft -> publish).
+     * Captures a snapshot before mutating and clears Elementor's CSS cache if active.
+     * Requires 'content-structure:write' capability.
+     */
+    public function update_page_status( WP_REST_Request $request ): WP_REST_Response|WP_Error {
+        $auth = $this->auth->authorize( $request, 'content-structure:write' );
+        if ( is_wp_error( $auth ) ) {
+            return $auth;
+        }
+
+        $id = (int) $request->get_param( 'id' );
+
+        $protected = SiteMemory::refuseIfProtected( $id );
+        if ( $protected !== null ) {
+            return $protected;
+        }
+
+        $post = get_post( $id );
+        if ( ! $post || $post->post_status === 'trash' ) {
+            return new WP_Error( 'not_found', 'Post not found.', [ 'status' => 404 ] );
+        }
+
+        $body   = $request->get_json_params() ?: [];
+        $status = sanitize_key( (string) ( $body['status'] ?? $request->get_param( 'status' ) ?? 'publish' ) );
+
+        $allowed_statuses = [ 'publish', 'draft', 'pending', 'private' ];
+        if ( ! in_array( $status, $allowed_statuses, true ) ) {
+            return new WP_Error(
+                'invalid_status',
+                sprintf( 'Invalid status "%s". Must be one of: %s.', $status, implode( ', ', $allowed_statuses ) ),
+                [ 'status' => 400 ]
+            );
+        }
+
+        Snapshots::capture( $id, Sessions::resolveFromRequest( $request ) );
+
+        $result = wp_update_post( [ 'ID' => $id, 'post_status' => $status ], true );
+        if ( is_wp_error( $result ) ) {
+            return $result;
+        }
+
+        if ( class_exists( '\Elementor\Plugin' ) ) {
+            \Elementor\Plugin::$instance->files_manager->clear_cache();
+        }
+
+        return new WP_REST_Response( [
+            'id'        => $id,
+            'status'    => $status,
+            'permalink' => (string) get_permalink( $id ),
+            'updated'   => true,
+        ], 200 );
     }
 
     /**
@@ -332,6 +402,17 @@ final class Pages {
             $settings = $op['settings'] ?? null;
             if ( $w_id === '' || ! is_array( $settings ) || empty( $settings ) ) {
                 return new WP_Error( 'invalid_operation', 'Each operation needs widget_id (string) and settings (non-empty object).', [ 'status' => 400 ] );
+            }
+            $existing = $doc->findById( $w_id );
+            if ( $existing !== null ) {
+                $ctrl_err = $this->validate_widget_write(
+                    (string) ( $existing['widgetType'] ?? ( $existing['elType'] ?? '' ) ),
+                    $settings,
+                    $body
+                );
+                if ( $ctrl_err !== null ) {
+                    return $ctrl_err;
+                }
             }
             $patches[] = [ 'widget_id' => $w_id, 'settings' => $settings ];
         }
@@ -483,6 +564,17 @@ final class Pages {
 
         $doc = ElementorDocument::loadWithHashGuard( $id, $content_hash );
         if ( is_wp_error( $doc ) ) return $doc;
+
+        if ( is_array( $widget['settings'] ?? null ) && ! empty( $widget['settings'] ) ) {
+            $ctrl_err = $this->validate_widget_write(
+                (string) ( $widget['widgetType'] ?? ( $widget['elType'] ?? '' ) ),
+                $widget['settings'],
+                $body
+            );
+            if ( $ctrl_err !== null ) {
+                return $ctrl_err;
+            }
+        }
 
         if ( $is_dry_run ) {
             $clone = ElementorDocument::fromArray( $id, $doc->toArray() );
@@ -792,5 +884,18 @@ final class Pages {
             'global_references' => $global_refs,
             'new_hash'          => $doc->contentHash(),
         ], 200 );
+    }
+
+    private function validate_widget_write( string $widget_type, array $settings, array $body ): ?WP_Error {
+        if ( ( $body['validate_controls'] ?? true ) === false ) {
+            return null;
+        }
+        $should_validate = (bool) ( $body['validate_controls'] ?? false )
+            || ( $widget_type !== '' && NativeBuilderIntrospection::is_known_widget_type( $widget_type ) );
+        if ( ! $should_validate ) {
+            return null;
+        }
+        $check = NativeBuilderIntrospection::validate_widget_controls( $widget_type, $settings );
+        return is_wp_error( $check ) ? $check : null;
     }
 }

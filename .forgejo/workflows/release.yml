@@ -9,10 +9,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Install PHP and release tooling
+      - name: Install PHP and archive tooling
         run: |
           apt-get update -qq
-          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq php-cli zip unzip gh
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq php-cli zip unzip
           php -v | head -1
       - name: PHP syntax check
         run: |
@@ -49,69 +49,137 @@ jobs:
             exit 1
           fi
           echo "ZIP structure OK: $(unzip -l "$ZIP" | tail -1)"
-      - name: Create Forgejo Release
+      - name: Install Python
         run: |
-          TAG="${GITHUB_REF##*/}"
-          VERSION="${TAG#v}"
-          BODY=$(cat <<EOBODY
-          ## Elementeer $VERSION
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3 python3-venv
 
-          The agent-native Elementor growth layer.
-
-          - PHP syntax validated
-          - Version sync confirmed
-          - Plugin ZIP built and attached
-
-          ### Installation
-          1. Download the ZIP below
-          2. Upload to WordPress -> Plugins -> Add New -> Upload
-          3. Activate
-
-          Canonical source: [git.langevc.com/elementeer/elementeer](https://git.langevc.com/elementeer/elementeer)
-          EOBODY
-          )
-          curl -s -X POST "https://git.langevc.com/api/v1/repos/$GITHUB_REPOSITORY/releases" \
-            -H "Authorization: token ${{ secrets.GITHUB_TOKEN }}" \
-            -H "Content-Type: application/json" \
-            -d "$(jq -n --arg tag "$TAG" --arg name "Elementeer v$VERSION" --arg body "$BODY" '{tag_name: $tag, name: $name, body: $body}')" \
-            > /tmp/release-response.json
-          cat /tmp/release-response.json
-          RELEASE_ID=$(jq -r '.id' /tmp/release-response.json)
-          echo "Release created: id=$RELEASE_ID"
-          echo "RELEASE_ID=$RELEASE_ID" >> $GITHUB_ENV
-      - name: Upload Release Asset
+      - name: Install ops-engine 3.8.1 (pinned by version and content hash)
         run: |
-          ZIPNAME=$(basename "$ZIP")
-          curl -s -X POST "https://git.langevc.com/api/v1/repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID/assets?name=$ZIPNAME" \
-            -H "Authorization: token ${{ secrets.GITHUB_TOKEN }}" \
-            -H "Content-Type: application/zip" \
-            --data-binary "@$ZIP"
-          echo "Asset uploaded: $ZIPNAME"
-      - name: Mirror Release to GitHub
+          # Pinned by version AND content hash: the version selects the wheel
+          # URL and the hash is verified on the downloaded bytes before install,
+          # so a wheel whose content changed under a fixed version is refused
+          # here rather than at publication.
+          set -euo pipefail
+          ENGINE_VENV="$(mktemp -d)/engine-venv"
+          python3 -m venv "$ENGINE_VENV"
+          WHEEL_URL="https://github.com/LangeVC/ops-engine/releases/download/v3.8.1/ops_engine-3.8.1-py3-none-any.whl"
+          WHEEL_SHA256="d7218508317d069c59b26ebf22b0c7442486ad4ee485c8a4e8da4ca6f48121e5"
+          WHEEL="$(mktemp -d)/ops_engine-3.8.1-py3-none-any.whl"
+          curl -fsSL "$WHEEL_URL" -o "$WHEEL"
+          printf '%s  %s\n' "$WHEEL_SHA256" "$WHEEL" | sha256sum -c -
+          "$ENGINE_VENV/bin/python" -m pip install --quiet "$WHEEL"
+          # Prove what was installed from the interpreter that runs the CLI
+          # below, so a wheel that installed but left a stale version behind is
+          # named here rather than at publication.
+          "$ENGINE_VENV/bin/python" - <<'PY'
+          import importlib.metadata as md
+          import sys
+
+          REQUIRED = "3.8.1"
+          got = md.version("ops-engine")
+          if got != REQUIRED:
+              sys.stderr.write(
+                  "EngineVersionError: installed ops-engine %s, required %s.\n"
+                  % (got, REQUIRED)
+              )
+              sys.exit(2)
+          print("engine: ops-engine %s (sha256 verified)" % got)
+          PY
+          echo "ENGINE_VENV=$ENGINE_VENV" >> "$GITHUB_ENV"
+
+      - name: Extract release notes from CHANGELOG
         env:
-          GH_TOKEN: ${{ secrets.GH_MIRROR_TOKEN }}
+          TAG_NAME: "${{ github.ref_name }}"
         run: |
-          TAG="${GITHUB_REF##*/}"
-          VERSION="${TAG#v}"
-          NOTES=$(cat <<'EONOTES'
-          ## Elementeer {TAG}
+          set -euo pipefail
+          NOTES_FILE="$RUNNER_TEMP/release-notes.txt"
+          python3 - "$TAG_NAME" "$NOTES_FILE" <<'PY'
+          import re
+          import sys
 
-          The agent-native Elementor growth layer.
-
-          - PHP syntax validated
-          - Version sync confirmed
-          - Plugin ZIP built and attached
-
-          ### Installation
-          1. Download the ZIP below
-          2. Upload to WordPress - Plugins - Add New - Upload
-          3. Activate
-          EONOTES
+          HEADER_PATTERN = re.compile(
+              r"^##\s+"
+              r"(?:\[)?(?:[\w-]+\s+)?v?"
+              r"(\d+\.\d+\.\d+(?:[-.\w]*)?)"
+              r"(?:\])?"
+              r".*$",
+              re.MULTILINE,
           )
-          NOTES=$(echo "$NOTES" | sed "s/{TAG}/$TAG/")
-          gh release create "$TAG" \
-            --repo elementeer/elementeer \
-            --title "Elementeer $TAG" \
-            --notes "$NOTES" \
-            "$ZIP#Elementeer v$VERSION - installable WordPress plugin" \
-            || echo "Mirror release skipped (token may lack permissions)"
+
+          tag, out = sys.argv[1], sys.argv[2]
+          version = tag.lstrip("v")
+          with open("CHANGELOG.md", encoding="utf-8") as fh:
+              content = fh.read()
+          matches = list(HEADER_PATTERN.finditer(content))
+          for idx, m in enumerate(matches):
+              if m.group(1) == version:
+                  end = matches[idx + 1].start() if idx + 1 < len(matches) else len(content)
+                  notes = content[m.end():end].strip()
+                  break
+          else:
+              notes = ""
+          if not notes:
+              sys.stderr.write(
+                  "MissingChangelogEntryError: no non-empty '## %s' section in "
+                  "CHANGELOG.md; a release with no notes would post commit "
+                  "subjects, so the release is refused.\n" % version
+              )
+              sys.exit(2)
+          with open(out, "w", encoding="utf-8") as fh:
+              fh.write(notes)
+          sys.stdout.write("notes: %d bytes for %s\n" % (len(notes), tag))
+          PY
+          echo "NOTES_FILE=$NOTES_FILE" >> "$GITHUB_ENV"
+
+      - name: Stage ZIP for engine attach
+        run: |
+          # The engine attaches every regular file in the directory it is
+          # given, by basename, so the ZIP is staged into a directory of its
+          # own. The ZIP lives in /tmp/elementeer-build-final/*/ after the
+          # build script.
+          mkdir -p release-assets
+          cp "$ZIP" release-assets/
+          ls -l release-assets
+
+      # The workflow calls the engine's entry point; it does not reimplement
+      # publication and it writes no release object itself. The CLI finds or
+      # creates the release, converges it, attaches the staged ZIP, and reads
+      # the release back to verify the asset .ops.yaml declares — failing the
+      # destination by name when it is absent.
+      #
+      # The command takes no Layer-2 config argument and this job writes no
+      # config copy: run without one, the CLI resolves the destinations, the
+      # release block and release.assets from the .ops.yaml in --repo-dir, so
+      # this repository has one declaration and no second file that can drift
+      # from it. The CLI takes the title as an argument rather than reading
+      # release.name_template itself, so the declared template is read from
+      # that same file in place; without it the CLI's derived default would
+      # retitle the published release.
+      - name: Attach ZIP to release on both forges
+        env:
+          TAG_NAME: "${{ github.ref_name }}"
+          FORGEJO_BASE_URL: "${{ github.server_url }}"
+          FORGEJO_TOKEN: "${{ secrets.GITHUB_TOKEN }}"
+          GH_MIRROR_TOKEN: "${{ secrets.GH_MIRROR_TOKEN }}"
+        run: |
+          set -euo pipefail
+          NAME_TEMPLATE=$("$ENGINE_VENV/bin/python" -c 'import yaml; d = yaml.safe_load(open(".ops.yaml", encoding="utf-8")); print(((d.get("release") or {}).get("name_template")) or "")')
+          "$ENGINE_VENV/bin/python" -m ops_engine.release_attach \
+            --repo "${{ github.repository }}" \
+            --tag "$TAG_NAME" \
+            --artifacts release-assets \
+            --repo-dir . \
+            --name-template "$NAME_TEMPLATE" \
+            --notes-file "$NOTES_FILE"
+
+      # The release object is not created here, and this workflow is now the
+      # only writer on the Forgejo side: .github/workflows/release-github.yml
+      # stopped creating the GitHub release object in RFL-015 and keeps only
+      # the syntax, build and WordPress-activation gates with the ZIP artifact.
+      # So the object on both forges is created by this workflow's single call
+      # to the engine entry point, from .ops.yaml. This workflow stays a gate:
+      # syntax, version sync, ZIP build and structure, then the entry point
+      # call above. The ops-engine is pinned to 3.8.1 by version and content
+      # hash in the install step; the owner merges only after that tag is
+      # published on the engine repository.
