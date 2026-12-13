@@ -192,7 +192,7 @@ class ElementorDocumentTest extends TestCase {
         Functions\when( 'get_post_meta' )
             ->justReturn( $raw );
 
-        $expectedHash = md5( json_encode( $this->sampleData() ) );
+        $expectedHash = ElementorDocument::fromArray( $postId, $this->sampleData() )->contentHash();
         $doc = ElementorDocument::loadWithHashGuard( $postId, $expectedHash );
         $this->assertInstanceOf( ElementorDocument::class, $doc );
     }
