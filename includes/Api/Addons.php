@@ -54,17 +54,27 @@ final class Addons {
 
 		$response = [];
 		foreach ( $addons as $slug => $data ) {
-			$plugin = $this->get_plugin_info( $slug );
+			$slugStr    = (string) $slug;
+			$addonData  = \is_array( $data ) ? $data : [];
+			$plugin     = $this->get_plugin_info( $slugStr );
+			$toolErrors = [];
+			$tools      = $this->resolve_addon_tools( $slugStr, $addonData, $toolErrors );
+
+			$routePrefix = \array_key_exists( 'route_prefix', $addonData )
+				? ( \is_string( $addonData['route_prefix'] ) ? $addonData['route_prefix'] : null )
+				: $slugStr;
 
 			$response[] = [
-				'slug'          => $slug,
-				'label'         => $data['label'],
-				'version'       => $data['version'],
-				'capabilities'  => $data['capabilities'],
-				'registered_at' => $data['registered_at'],
+				'slug'          => $slugStr,
+				'label'         => $addonData['label'] ?? $slugStr,
+				'version'       => $addonData['version'] ?? '0.0.0',
+				'capabilities'  => $addonData['capabilities'] ?? [],
+				'registered_at' => $addonData['registered_at'] ?? '',
 				'plugin'        => $plugin,
-				'widgets'       => $this->detect_widgets( $slug ),
-				'tools'         => $this->resolve_addon_tools( (string) $slug, \is_array( $data ) ? $data : [] ),
+				'widgets'       => $this->detect_widgets( $slugStr ),
+				'route_prefix'  => $routePrefix,
+				'tools'         => $tools,
+				'tool_errors'   => $toolErrors,
 			];
 		}
 
@@ -77,11 +87,11 @@ final class Addons {
 	/**
 	 * Register an addon together with optional validated tool descriptors.
 	 *
-	 * Validates all descriptors before touching Registry or AddonToolDescriptors
-	 * so a rejected descriptor never mutates other addons.
+	 * Validates route_prefix and all descriptors before touching Registry or
+	 * AddonToolDescriptors so a rejected descriptor never mutates other addons.
 	 *
 	 * @param string               $slug   Addon registry slug.
-	 * @param array<string, mixed> $config Addon metadata and optional 'tools' list.
+	 * @param array<string, mixed> $config Addon metadata and optional 'route_prefix'/'tools' config.
 	 * @return array<string, mixed>|WP_Error
 	 */
 	public static function register_addon( string $slug, array $config ): array|WP_Error {
@@ -93,22 +103,32 @@ final class Addons {
 			);
 		}
 
+		$registry   = Registry::get_instance();
+		$isNewAddon = null === $registry->get_addon( $slug );
+
+		$routePrefix = AddonToolDescriptors::resolve_and_validate_route_prefix(
+			$slug,
+			$config,
+			$registry->get_addons()
+		);
+		if ( \is_wp_error( $routePrefix ) ) {
+			return $routePrefix;
+		}
+
 		$hasTools = \array_key_exists( 'tools', $config );
 		$tools    = [];
 		if ( $hasTools ) {
-			$validated = AddonToolDescriptors::validate_descriptors( $slug, $config['tools'] );
+			$validated = AddonToolDescriptors::validate_descriptors( $slug, $config['tools'], $routePrefix );
 			if ( \is_wp_error( $validated ) ) {
 				return $validated;
 			}
 			$tools = $validated;
 		}
 
-		$registry      = Registry::get_instance();
-		$isNewAddon    = null === $registry->get_addon( $slug );
 		$registry->register( $slug, $config );
 
 		if ( $isNewAddon && $hasTools ) {
-			AddonToolDescriptors::register( $slug, $tools );
+			AddonToolDescriptors::register( $slug, $tools, $routePrefix );
 		}
 
 		$storedAddon = $registry->get_addon( $slug ) ?? [];
@@ -126,48 +146,168 @@ final class Addons {
 	 * @return list<array<string, mixed>>|WP_Error
 	 */
 	public static function register_tools( string $slug, mixed $tools ): array|WP_Error {
+		$addon = Registry::get_instance()->get_addon( $slug );
+		if ( \is_array( $addon ) && \array_key_exists( 'route_prefix', $addon ) ) {
+			if ( ! \is_string( $addon['route_prefix'] ) || '' === $addon['route_prefix'] ) {
+				return new WP_Error(
+					AddonToolDescriptors::ERROR_INVALID_ROUTE_PREFIX,
+					\sprintf( 'Addon "%s" does not have a valid route_prefix.', $slug ),
+					[ 'status' => 400, 'addon' => $slug, 'field' => 'route_prefix' ]
+				);
+			}
+
+			return AddonToolDescriptors::register( $slug, $tools, $addon['route_prefix'] );
+		}
+
 		return AddonToolDescriptors::register( $slug, $tools );
 	}
 
 	/**
-	 * Resolve and validate tool descriptors for a single addon entry.
+	 * Resolve and validate tool descriptors for a single addon entry, collecting
+	 * sanitized validation and filter errors additively into $toolErrors.
 	 *
-	 * @param array<string, mixed> $data
+	 * @param array<string, mixed>                      $data
+	 * @param list<array{code: string, message: string}> $toolErrors
 	 * @return list<array<string, mixed>>
 	 */
-	private function resolve_addon_tools( string $slug, array $data ): array {
-		$tools = AddonToolDescriptors::get_for_addon( $slug );
+	private function resolve_addon_tools( string $slug, array $data, array &$toolErrors = [] ): array {
+		$toolErrors = $this->extract_stored_tool_errors( $data );
 
-		if ( [] === $tools && \array_key_exists( 'tools', $data ) ) {
-			$validated = AddonToolDescriptors::validate_descriptors( $slug, $data['tools'] );
-			if ( ! \is_wp_error( $validated ) ) {
-				$tools = $validated;
-			} else {
-				\error_log( \sprintf(
-					'[Elementeer Addons] Rejected tool descriptors for "%s": %s',
-					$slug,
-					$validated->get_error_message()
-				) );
-			}
+		$hasPrefixKey = \array_key_exists( 'route_prefix', $data );
+		$routePrefix  = $hasPrefixKey
+			? ( \is_string( $data['route_prefix'] ) && '' !== $data['route_prefix'] ? $data['route_prefix'] : null )
+			: $slug;
+
+		$tools = $this->resolve_registered_tools( $slug, $data, $routePrefix, $toolErrors );
+
+		if ( ! \function_exists( 'apply_filters' ) ) {
+			return $tools;
 		}
 
-		if ( \function_exists( 'apply_filters' ) ) {
+		try {
 			$filtered = \apply_filters( 'elementeer_addon_tool_descriptors', $tools, $slug, $data );
-			if ( $filtered !== $tools ) {
-				$validated = AddonToolDescriptors::validate_descriptors( $slug, $filtered );
-				if ( ! \is_wp_error( $validated ) ) {
-					$tools = $validated;
-				} else {
-					\error_log( \sprintf(
-						'[Elementeer Addons] Rejected filtered tool descriptors for "%s": %s',
-						$slug,
-						$validated->get_error_message()
-					) );
-				}
-			}
+		} catch ( \Throwable $e ) {
+			$this->record_sanitized_tool_error(
+				$toolErrors,
+				'Filter failed',
+				$slug,
+				'addon_tool_filter_error',
+				AddonToolDescriptors::sanitize_throwable( $e )
+			);
+			return $tools;
 		}
+
+		if ( $filtered === $tools ) {
+			return $tools;
+		}
+
+		if ( null === $routePrefix ) {
+			$this->record_sanitized_tool_error(
+				$toolErrors,
+				'Rejected filtered tool descriptors',
+				$slug,
+				AddonToolDescriptors::ERROR_INVALID_ROUTE_PREFIX,
+				\sprintf( 'Cannot accept filtered tools for "%s" without a valid route_prefix.', $slug )
+			);
+			return $tools;
+		}
+
+		$validated = AddonToolDescriptors::validate_descriptors( $slug, $filtered, $routePrefix );
+		if ( ! \is_wp_error( $validated ) ) {
+			return $validated;
+		}
+
+		$this->record_sanitized_tool_error(
+			$toolErrors,
+			'Rejected filtered tool descriptors',
+			$slug,
+			(string) $validated->get_error_code(),
+			$validated->get_error_message()
+		);
 
 		return $tools;
+	}
+
+	/**
+	 * @param array<string, mixed> $data
+	 * @return list<array{code: string, message: string}>
+	 */
+	private function extract_stored_tool_errors( array $data ): array {
+		$errors = [];
+		if ( ! \is_array( $data['tool_errors'] ?? null ) ) {
+			return $errors;
+		}
+
+		foreach ( $data['tool_errors'] as $entry ) {
+			if ( \is_array( $entry ) && isset( $entry['code'], $entry['message'] ) ) {
+				$errors[] = [
+					'code'    => (string) $entry['code'],
+					'message' => AddonToolDescriptors::sanitize_error_message( (string) $entry['message'] ),
+				];
+			}
+		}
+
+		return $errors;
+	}
+
+	/**
+	 * @param array<string, mixed>                       $data
+	 * @param list<array{code: string, message: string}> $toolErrors
+	 * @return list<array<string, mixed>>
+	 */
+	private function resolve_registered_tools( string $slug, array $data, ?string $routePrefix, array &$toolErrors ): array {
+		if ( null === $routePrefix ) {
+			return [];
+		}
+
+		$tools = AddonToolDescriptors::get_for_addon( $slug );
+		if ( [] !== $tools || ! \array_key_exists( 'tools', $data ) ) {
+			return $tools;
+		}
+
+		if ( \array_key_exists( 'tool_errors', $data ) && ( empty( $data['tools'] ) || ! \is_array( $data['tools'] ) ) ) {
+			return [];
+		}
+
+		$validated = AddonToolDescriptors::validate_descriptors( $slug, $data['tools'], $routePrefix );
+		if ( ! \is_wp_error( $validated ) ) {
+			return $validated;
+		}
+
+		if ( ! \array_key_exists( 'tool_errors', $data ) ) {
+			$this->record_sanitized_tool_error(
+				$toolErrors,
+				'Rejected tool descriptors',
+				$slug,
+				(string) $validated->get_error_code(),
+				$validated->get_error_message()
+			);
+		}
+
+		return [];
+	}
+
+	/**
+	 * @param list<array{code: string, message: string}> $toolErrors
+	 */
+	private function record_sanitized_tool_error(
+		array &$toolErrors,
+		string $logPrefix,
+		string $slug,
+		string $code,
+		string $rawMessage
+	): void {
+		$sanitized = AddonToolDescriptors::sanitize_error_message( $rawMessage );
+		\error_log( \sprintf(
+			'[Elementeer Addons] %s for "%s": %s',
+			$logPrefix,
+			$slug,
+			$sanitized
+		) );
+		$toolErrors[] = [
+			'code'    => $code,
+			'message' => $sanitized,
+		];
 	}
 
 	private function get_plugin_info( string $slug ): ?array {
@@ -187,8 +327,19 @@ final class Addons {
 			return null;
 		}
 
+		if ( ! \defined( 'WP_PLUGIN_DIR' ) ) {
+			return null;
+		}
+
 		if ( ! \function_exists( 'get_plugin_data' ) ) {
-			require_once ABSPATH . 'wp-admin/includes/plugin.php';
+			if ( ! \defined( 'ABSPATH' ) ) {
+				return null;
+			}
+			$pluginPhp = ABSPATH . 'wp-admin/includes/plugin.php';
+			if ( ! \is_file( $pluginPhp ) ) {
+				return null;
+			}
+			require_once $pluginPhp;
 		}
 
 		$plugin_path = WP_PLUGIN_DIR . '/' . $plugin_file;
@@ -205,7 +356,7 @@ final class Addons {
 
 		return [
 			'installed' => true,
-			'active'    => \is_plugin_active( $plugin_file ),
+			'active'    => \function_exists( 'is_plugin_active' ) ? \is_plugin_active( $plugin_file ) : false,
 			'name'      => $data['Name'],
 			'version'   => $data['Version'],
 		];
