@@ -75,6 +75,7 @@ final class Capabilities {
         'snapshot:write',
         'addon-analysis:read',
         'addon-analysis:write',
+        'addon-gateway:invoke',
         'workflow:read',
         'workflow:write',
         'plugin-stack:write',
@@ -208,6 +209,7 @@ final class Capabilities {
         'ecommerce-operations:write'     => 'E‑commerce Operations — Write',
         'addon-analysis:read'            => 'Addon Analysis — Read',
         'addon-analysis:write'           => 'Addon Analysis — Write',
+        'addon-gateway:invoke'           => 'Addon Gateway — Invoke',
     ];
 
     public const GROUPS = [
@@ -234,6 +236,7 @@ final class Capabilities {
         'Voxel'                  => [ 'voxel:read', 'voxel:write', 'voxel:marketplace:read', 'voxel:marketplace:write', 'voxel:post-type:write', 'voxel:taxonomy:read', 'voxel:taxonomy:write', 'voxel:search:read', 'voxel:search:write', 'voxel:field:read', 'voxel:field:write' ],
         'Diagnostics'            => [ 'diagnostics:read', 'diagnostics:write' ],
         'Addon Analysis'         => [ 'addon-analysis:read', 'addon-analysis:write' ],
+        'Addon Gateway'          => [ 'addon-gateway:invoke' ],
     ];
 
     public const DEFAULT_KEY_CAPABILITIES = [

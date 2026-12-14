@@ -1,0 +1,107 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://elementeer.dev/schemas/addon-tool-descriptor-v1.schema.json",
+  "title": "Elementeer Addon Tool Descriptors v1",
+  "description": "Versioned contract (v1) for compact addon tool descriptors declared during addon registration and exposed under the additive 'tools' key on GET /wp-json/elementeer/v1/addons/detailed.",
+  "version": "v1",
+  "type": "array",
+  "minItems": 0,
+  "maxItems": 50,
+  "items": {
+    "$ref": "#/$defs/tool_descriptor"
+  },
+  "$defs": {
+    "tool_descriptor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "description",
+        "method",
+        "route",
+        "risk_level",
+        "read_only"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,63}$",
+          "description": "Unique tool identifier within the addon."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "description": "Compact summary of what the tool does."
+        },
+        "method": {
+          "type": "string",
+          "enum": [
+            "GET",
+            "POST",
+            "PUT",
+            "PATCH",
+            "DELETE"
+          ],
+          "description": "Allowed HTTP method for the addon REST route."
+        },
+        "route": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 256,
+          "pattern": "^(?:/wp-json/elementeer/v1/[a-z0-9][a-z0-9_-]{0,63}|/(?!wp-json/|elementeer/)[a-z0-9][a-z0-9_-]{0,63})/[a-zA-Z0-9_.{}:-]+(?:/[a-zA-Z0-9_.{}:-]+)*$",
+          "description": "REST route path strictly scoped under /wp-json/elementeer/v1/<route_prefix>/ (or namespace-relative /<route_prefix>/, normalized to /wp-json/elementeer/v1/<route_prefix>/... in responses) without traversal, percent-encoding, query strings, fragments, or empty segments."
+        },
+        "risk_level": {
+          "type": "string",
+          "enum": [
+            "L1",
+            "L2",
+            "L3"
+          ],
+          "description": "Governance tier: L1 direct execution, L2 queued change review/apply, L3 explicitly owner-enabled only."
+        },
+        "read_only": {
+          "type": "boolean",
+          "description": "Whether invoking the tool has no persistent side effects."
+        },
+        "input_schema": {
+          "$ref": "#/$defs/input_schema"
+        }
+      }
+    },
+    "input_schema": {
+      "type": "object",
+      "description": "Optional compact JSON Schema object describing tool invocation parameters (maximum 32 properties, depth 5, 4096 JSON bytes).",
+      "maxProperties": 16,
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "object"
+        },
+        "properties": {
+          "type": "object",
+          "maxProperties": 32,
+          "additionalProperties": {
+            "type": "object"
+          }
+        },
+        "required": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        },
+        "additionalProperties": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": true
+    }
+  }
+}

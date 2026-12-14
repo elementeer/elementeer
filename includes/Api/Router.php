@@ -14,6 +14,238 @@ final class Router {
     public const REST_NAMESPACE = 'elementeer-rest/v1';
 
     /**
+     * Failed addon registration callbacks recorded during the most recent
+     * Router::register() invocation.
+     *
+     * @var list<array{addon: string, status: string, error: string}>
+     */
+    private static array $failed_addon_registrations = [];
+
+    /**
+     * Return failed addon registrations recorded during Router::register().
+     *
+     * @return list<array{addon: string, status: string, error: string}>
+     */
+    public static function get_failed_addon_registrations(): array {
+        return self::$failed_addon_registrations;
+    }
+
+    /**
+     * Reset recorded addon registration failures (primarily for tests).
+     */
+    public static function reset_failed_addon_registrations(): void {
+        self::$failed_addon_registrations = [];
+    }
+
+    /**
+     * Produce a short, single-line error summary without stack traces or filesystem paths.
+     */
+    public static function sanitize_addon_error( \Throwable $e ): string {
+        $raw = (string) $e->getMessage();
+
+        // Drop stack trace headers and frames before taking the first non-empty line.
+        $raw = (string) preg_replace( '/\bStack trace:.*$/is', '', $raw );
+        $raw = (string) preg_replace( '/^\s*#\d+\s+.*$/m', '', $raw );
+
+        $lines = preg_split( '/\r\n|\r|\n/', $raw ) ?: [];
+        $clean = '';
+        foreach ( $lines as $line ) {
+            $trimmed = trim( $line );
+            if ( '' !== $trimmed ) {
+                $clean = $trimmed;
+                break;
+            }
+        }
+
+        // Strip inline frame markers if any remain on the first line.
+        $clean = (string) preg_replace( '/\s*#0\s+.*$/', '', $clean );
+
+        // Remove known WordPress/plugin base directory constants first.
+        foreach ( [ 'ABSPATH', 'WP_CONTENT_DIR', 'WP_PLUGIN_DIR', 'ELEMENTEER_DIR' ] as $const ) {
+            if ( defined( $const ) ) {
+                $val = (string) constant( $const );
+                if ( '' !== $val ) {
+                    $clean = str_replace( $val, '[path]/', $clean );
+                }
+            }
+        }
+
+        // Strip "(include_path=...)" fragments and "in /path/file.php on line N" suffixes.
+        $clean = (string) preg_replace( '/\s*\(include_path=[^)]*\)/i', '', $clean );
+        $clean = (string) preg_replace(
+            '/\s+in\s+(?:[A-Za-z]:)?[\\\\\/][^\s\'":]+(?:\s+on\s+line\s+\d+|:\d+)?/i',
+            '',
+            $clean
+        );
+
+        // Strip Windows drive paths, Unix absolute paths, and relative .php file paths.
+        $clean = (string) preg_replace( '/[A-Za-z]:\\\\[^\s\'")>,;]+/', '[path]', $clean );
+        $clean = (string) preg_replace( '/(?<![A-Za-z0-9._-])\/(?:[A-Za-z0-9._-]+\/)+[A-Za-z0-9._-]*/', '[path]', $clean );
+        $clean = (string) preg_replace( '/[A-Za-z0-9._\/\\\\-]+\.php(?:\(\d+\)|:\d+)?/i', '[path]', $clean );
+
+        // Collapse whitespace and trim.
+        $clean = trim( (string) preg_replace( '/\s+/', ' ', $clean ) );
+
+        $class_parts = explode( '\\', get_class( $e ) );
+        $short_class = (string) end( $class_parts );
+        $summary     = '' !== $clean ? "{$short_class}: {$clean}" : "{$short_class}: Registration failed";
+
+        if ( strlen( $summary ) > 160 ) {
+            $summary = rtrim( substr( $summary, 0, 157 ) ) . '...';
+        }
+
+        return $summary;
+    }
+
+    /**
+     * Derive a safe, deterministic identifier for an addon registration callback.
+     *
+     * @param callable $callable
+     * @param string   $fallback_key
+     * @param string[] $added_slugs
+     */
+    private static function identify_addon_callback( callable $callable, string $fallback_key, array $added_slugs = [] ): string {
+        if ( ! empty( $added_slugs ) ) {
+            $id = (string) $added_slugs[0];
+        } elseif ( is_array( $callable ) && 2 === count( $callable ) ) {
+            $class = is_object( $callable[0] ) ? get_class( $callable[0] ) : (string) $callable[0];
+            $id    = $class . '::' . (string) $callable[1];
+        } elseif ( is_string( $callable ) ) {
+            $id = $callable;
+        } elseif ( $callable instanceof \Closure ) {
+            $id = '' !== $fallback_key ? $fallback_key : 'closure';
+        } elseif ( is_object( $callable ) ) {
+            $id = get_class( $callable ) . '::__invoke';
+        } else {
+            $id = '' !== $fallback_key ? $fallback_key : 'unknown_addon';
+        }
+
+        $id = trim( (string) preg_replace( '/[\r\n]+/', ' ', $id ) );
+        if ( strlen( $id ) > 120 ) {
+            $id = substr( $id, 0, 120 );
+        }
+
+        return '' !== $id ? $id : 'unknown_addon';
+    }
+
+    /**
+     * Log and record a failed addon registration callback.
+     */
+    private static function record_addon_failure( string $identifier, \Throwable $e ): void {
+        $error = self::sanitize_addon_error( $e );
+
+        error_log( sprintf(
+            '[Elementeer Router] Addon registration "%s" failed: %s',
+            $identifier,
+            $error
+        ) );
+
+        self::$failed_addon_registrations[] = [
+            'addon'  => $identifier,
+            'status' => 'failed',
+            'error'  => $error,
+        ];
+    }
+
+    /**
+     * Invoke callbacks hooked to elementeer_register_addons with per-callback
+     * Throwable isolation so one broken addon cannot abort REST registration.
+     */
+    private static function dispatch_addon_registrations( \Elementeer\MCP\Addons\Registry $registry ): void {
+        self::$failed_addon_registrations = [];
+
+        $hook_name             = 'elementeer_register_addons';
+        $hook                  = $GLOBALS['wp_filter'][ $hook_name ] ?? null;
+        $callbacks_by_priority = null;
+
+        if ( is_object( $hook ) && property_exists( $hook, 'callbacks' ) && is_array( $hook->callbacks ) ) {
+            $callbacks_by_priority = $hook->callbacks;
+        } elseif ( is_array( $hook ) ) {
+            $callbacks_by_priority = $hook;
+        }
+
+        if ( null === $callbacks_by_priority || [] === $callbacks_by_priority ) {
+            try {
+                do_action( $hook_name, $registry );
+            } catch ( \Throwable $e ) {
+                self::record_addon_failure( $hook_name, $e );
+            }
+            return;
+        }
+
+        if ( ! isset( $GLOBALS['wp_actions'] ) || ! is_array( $GLOBALS['wp_actions'] ) ) {
+            $GLOBALS['wp_actions'] = [];
+        }
+        $GLOBALS['wp_actions'][ $hook_name ] = (int) ( $GLOBALS['wp_actions'][ $hook_name ] ?? 0 ) + 1;
+
+        if ( ! isset( $GLOBALS['wp_current_filter'] ) || ! is_array( $GLOBALS['wp_current_filter'] ) ) {
+            $GLOBALS['wp_current_filter'] = [];
+        }
+        $GLOBALS['wp_current_filter'][] = $hook_name;
+
+        ksort( $callbacks_by_priority, SORT_NUMERIC );
+
+        try {
+            foreach ( $callbacks_by_priority as $entries ) {
+                if ( ! is_array( $entries ) ) {
+                    continue;
+                }
+                foreach ( $entries as $callback_key => $entry ) {
+                    $callable = is_array( $entry ) ? ( $entry['function'] ?? null ) : null;
+                    if ( ! is_callable( $callable ) ) {
+                        continue;
+                    }
+
+                    $accepted_args = ( is_array( $entry ) && isset( $entry['accepted_args'] ) )
+                        ? (int) $entry['accepted_args']
+                        : 1;
+                    $args          = $accepted_args <= 0 ? [] : [ $registry ];
+                    $before_slugs  = array_keys( $registry->get_addons() );
+
+                    try {
+                        call_user_func_array( $callable, $args );
+                    } catch ( \Throwable $e ) {
+                        $after_slugs = array_keys( $registry->get_addons() );
+                        $added_slugs = array_values( array_diff( $after_slugs, $before_slugs ) );
+                        $identifier  = self::identify_addon_callback( $callable, (string) $callback_key, $added_slugs );
+                        self::record_addon_failure( $identifier, $e );
+                    }
+                }
+            }
+        } finally {
+            array_pop( $GLOBALS['wp_current_filter'] );
+        }
+    }
+
+    /**
+     * Additively attach failed addon registration entries to GET /addons/detailed
+     * without altering healthy addon entries or existing client contracts.
+     *
+     * @param mixed $response
+     * @return mixed
+     */
+    private static function augment_addons_detailed_response( $response ) {
+        if ( \is_wp_error( $response ) || ! ( $response instanceof \WP_REST_Response ) ) {
+            return $response;
+        }
+
+        $data = $response->get_data();
+        if ( ! is_array( $data ) ) {
+            return $response;
+        }
+
+        $data['failed_addons'] = self::$failed_addon_registrations;
+
+        if ( method_exists( $response, 'set_data' ) ) {
+            $response->set_data( $data );
+        } else {
+            $response->data = $data;
+        }
+
+        return $response;
+    }
+
+    /**
      * Turn a Throwable raised inside an Elementeer REST callback into a JSON
      * error envelope (ELM-API-002). Runs after WordPress validated the request
      * and checked the route permission, so no check is bypassed.
@@ -164,7 +396,9 @@ final class Router {
         register_rest_route( self::NAMESPACE, '/addons/detailed', [
             [
                 'methods'             => 'GET',
-                'callback'            => [ $addons, 'list_detailed' ],
+                'callback'            => static function ( \WP_REST_Request $request ) use ( $addons ) {
+                    return self::augment_addons_detailed_response( $addons->list_detailed( $request ) );
+                },
                 'permission_callback' => '__return_true',
             ],
         ] );
@@ -1457,6 +1691,6 @@ final class Router {
         NativeBuilderIntrospection::register_rest_alias_routes( $nativeBuilder );
 
         do_action( 'elementeer_register_pro_routes' );
-        do_action( 'elementeer_register_addons', \Elementeer\MCP\Addons\Registry::get_instance() );
+        self::dispatch_addon_registrations( \Elementeer\MCP\Addons\Registry::get_instance() );
     }
 }
