@@ -57,13 +57,14 @@ final class Addons {
 			$plugin = $this->get_plugin_info( $slug );
 
 			$response[] = [
-				'slug'         => $slug,
-				'label'        => $data['label'],
-				'version'      => $data['version'],
-				'capabilities' => $data['capabilities'],
+				'slug'          => $slug,
+				'label'         => $data['label'],
+				'version'       => $data['version'],
+				'capabilities'  => $data['capabilities'],
 				'registered_at' => $data['registered_at'],
-				'plugin'       => $plugin,
-				'widgets'      => $this->detect_widgets( $slug ),
+				'plugin'        => $plugin,
+				'widgets'       => $this->detect_widgets( $slug ),
+				'tools'         => $this->resolve_addon_tools( (string) $slug, \is_array( $data ) ? $data : [] ),
 			];
 		}
 
@@ -71,6 +72,102 @@ final class Addons {
 			'addons' => $response,
 			'total'  => count( $response ),
 		] );
+	}
+
+	/**
+	 * Register an addon together with optional validated tool descriptors.
+	 *
+	 * Validates all descriptors before touching Registry or AddonToolDescriptors
+	 * so a rejected descriptor never mutates other addons.
+	 *
+	 * @param string               $slug   Addon registry slug.
+	 * @param array<string, mixed> $config Addon metadata and optional 'tools' list.
+	 * @return array<string, mixed>|WP_Error
+	 */
+	public static function register_addon( string $slug, array $config ): array|WP_Error {
+		if ( ! AddonToolDescriptors::is_valid_slug( $slug ) ) {
+			return new WP_Error(
+				AddonToolDescriptors::ERROR_INVALID_DESCRIPTOR,
+				\sprintf( 'Invalid addon slug "%s".', $slug ),
+				[ 'status' => 400, 'addon' => $slug, 'field' => 'slug' ]
+			);
+		}
+
+		$hasTools = \array_key_exists( 'tools', $config );
+		$tools    = [];
+		if ( $hasTools ) {
+			$validated = AddonToolDescriptors::validate_descriptors( $slug, $config['tools'] );
+			if ( \is_wp_error( $validated ) ) {
+				return $validated;
+			}
+			$tools = $validated;
+		}
+
+		$registry      = Registry::get_instance();
+		$isNewAddon    = null === $registry->get_addon( $slug );
+		$registry->register( $slug, $config );
+
+		if ( $isNewAddon && $hasTools ) {
+			AddonToolDescriptors::register( $slug, $tools );
+		}
+
+		$storedAddon = $registry->get_addon( $slug ) ?? [];
+
+		return \array_merge(
+			[ 'slug' => $slug ],
+			$storedAddon,
+			[ 'tools' => AddonToolDescriptors::get_for_addon( $slug ) ]
+		);
+	}
+
+	/**
+	 * Validate and register tool descriptors for an addon slug.
+	 *
+	 * @return list<array<string, mixed>>|WP_Error
+	 */
+	public static function register_tools( string $slug, mixed $tools ): array|WP_Error {
+		return AddonToolDescriptors::register( $slug, $tools );
+	}
+
+	/**
+	 * Resolve and validate tool descriptors for a single addon entry.
+	 *
+	 * @param array<string, mixed> $data
+	 * @return list<array<string, mixed>>
+	 */
+	private function resolve_addon_tools( string $slug, array $data ): array {
+		$tools = AddonToolDescriptors::get_for_addon( $slug );
+
+		if ( [] === $tools && \array_key_exists( 'tools', $data ) ) {
+			$validated = AddonToolDescriptors::validate_descriptors( $slug, $data['tools'] );
+			if ( ! \is_wp_error( $validated ) ) {
+				$tools = $validated;
+			} else {
+				\error_log( \sprintf(
+					'[Elementeer Addons] Rejected tool descriptors for "%s": %s',
+					$slug,
+					$validated->get_error_message()
+				) );
+			}
+		}
+
+		if ( \function_exists( 'apply_filters' ) ) {
+			$filtered = \apply_filters( 'elementeer_addon_tool_descriptors', $tools, $slug, $data );
+			if ( $filtered !== $tools ) {
+				$validated = AddonToolDescriptors::validate_descriptors( $slug, $filtered );
+				if ( ! \is_wp_error( $validated ) ) {
+					$tools = $validated;
+				} else {
+					\error_log( \sprintf(
+						'[Elementeer Addons] Rejected filtered tool descriptors for "%s": %s',
+						$slug,
+						$validated->get_error_message()
+					) );
+				}
+			}
+		}
+
+		return $tools;
 	}
 
 	private function get_plugin_info( string $slug ): ?array {
