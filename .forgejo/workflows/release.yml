@@ -54,7 +54,7 @@ jobs:
           apt-get update -qq
           DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3 python3-venv
 
-      - name: Install ops-engine 3.8.3 (pinned by version and content hash)
+      - name: Install ops-engine 3.8.4 (pinned by version and content hash)
         run: |
           # Pinned by version AND content hash: the version selects the wheel
           # URL and the hash is verified on the downloaded bytes before install,
@@ -63,9 +63,9 @@ jobs:
           set -euo pipefail
           ENGINE_VENV="$(mktemp -d)/engine-venv"
           python3 -m venv "$ENGINE_VENV"
-          WHEEL_URL="https://github.com/LangeVC/ops-engine/releases/download/v3.8.3/ops_engine-3.8.3-py3-none-any.whl"
-          WHEEL_SHA256="2c06c10f03961998e6edf512825f62bd4e7bd60e8d99345a6bce2c4e695bacea"
-          WHEEL="$(mktemp -d)/ops_engine-3.8.3-py3-none-any.whl"
+          WHEEL_URL="https://github.com/LangeVC/ops-engine/releases/download/v3.8.4/ops_engine-3.8.4-py3-none-any.whl"
+          WHEEL_SHA256="e9570bc13ed14ac3d9294609947ec2b30afe71a3779ccc895cf10c4aee5cf9bd"
+          WHEEL="$(mktemp -d)/ops_engine-3.8.4-py3-none-any.whl"
           curl -fsSL "$WHEEL_URL" -o "$WHEEL"
           printf '%s  %s\n' "$WHEEL_SHA256" "$WHEEL" | sha256sum -c -
           "$ENGINE_VENV/bin/python" -m pip install --quiet "$WHEEL"
@@ -76,7 +76,7 @@ jobs:
           import importlib.metadata as md
           import sys
 
-          REQUIRED = "3.8.3"
+          REQUIRED = "3.8.4"
           got = md.version("ops-engine")
           if got != REQUIRED:
               sys.stderr.write(
@@ -180,6 +180,6 @@ jobs:
       # So the object on both forges is created by this workflow's single call
       # to the engine entry point, from .ops.yaml. This workflow stays a gate:
       # syntax, version sync, ZIP build and structure, then the entry point
-      # call above. The ops-engine is pinned to 3.8.3 by version and content
+      # call above. The ops-engine is pinned to 3.8.4 by version and content
       # hash in the install step; the owner merges only after that tag is
       # published on the engine repository.
