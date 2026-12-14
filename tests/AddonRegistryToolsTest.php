@@ -224,7 +224,7 @@ class AddonRegistryToolsTest extends TestCase {
 				'name'        => 'themecanal_status',
 				'description' => 'Get version, auth state, wishlist count, and mapped count.',
 				'method'      => 'GET',
-				'route'       => '/themecanal/status',
+				'route'       => '/wp-json/elementeer/v1/themecanal/status',
 				'risk_level'  => 'L1',
 				'read_only'   => true,
 			],
@@ -232,7 +232,7 @@ class AddonRegistryToolsTest extends TestCase {
 				'name'        => 'themecanal_diagnostics',
 				'description' => 'Get PHP/WP/cURL/crypto diagnostics, cron, and backoff logs.',
 				'method'      => 'GET',
-				'route'       => '/themecanal/diagnostics',
+				'route'       => '/wp-json/elementeer/v1/themecanal/diagnostics',
 				'risk_level'  => 'L1',
 				'read_only'   => true,
 			],
@@ -240,7 +240,7 @@ class AddonRegistryToolsTest extends TestCase {
 				'name'        => 'themecanal_list_plugins',
 				'description' => 'List mapped plugins with local/remote versions and flags.',
 				'method'      => 'GET',
-				'route'       => '/themecanal/plugins',
+				'route'       => '/wp-json/elementeer/v1/themecanal/plugins',
 				'risk_level'  => 'L1',
 				'read_only'   => true,
 			],
@@ -248,7 +248,7 @@ class AddonRegistryToolsTest extends TestCase {
 				'name'        => 'themecanal_check_updates',
 				'description' => 'Check ThemeCanal for updates and refresh WP transients.',
 				'method'      => 'POST',
-				'route'       => '/themecanal/plugins/check-updates',
+				'route'       => '/wp-json/elementeer/v1/themecanal/plugins/check-updates',
 				'risk_level'  => 'L2',
 				'read_only'   => false,
 			],
@@ -256,7 +256,7 @@ class AddonRegistryToolsTest extends TestCase {
 				'name'        => 'themecanal_update_plugins',
 				'description' => 'Upgrade specified or all outdated mapped plugins via WP.',
 				'method'      => 'POST',
-				'route'       => '/themecanal/plugins/update',
+				'route'       => '/wp-json/elementeer/v1/themecanal/plugins/update',
 				'risk_level'  => 'L3',
 				'read_only'   => false,
 			],
@@ -264,7 +264,7 @@ class AddonRegistryToolsTest extends TestCase {
 				'name'        => 'themecanal_configure_plugin',
 				'description' => 'Map, unmap, or update auto-update/bundle/file config.',
 				'method'      => 'POST',
-				'route'       => '/themecanal/plugins/config',
+				'route'       => '/wp-json/elementeer/v1/themecanal/plugins/config',
 				'risk_level'  => 'L2',
 				'read_only'   => false,
 			],
@@ -272,7 +272,7 @@ class AddonRegistryToolsTest extends TestCase {
 				'name'        => 'themecanal_set_cookie',
 				'description' => 'Verify and store a ThemeCanal session cookie.',
 				'method'      => 'POST',
-				'route'       => '/themecanal/cookie',
+				'route'       => '/wp-json/elementeer/v1/themecanal/cookie',
 				'risk_level'  => 'L3',
 				'read_only'   => false,
 			],
@@ -280,7 +280,7 @@ class AddonRegistryToolsTest extends TestCase {
 				'name'        => 'themecanal_list_wishlists',
 				'description' => 'List ThemeCanal wishlists, active stack, and categories.',
 				'method'      => 'GET',
-				'route'       => '/themecanal/wishlists',
+				'route'       => '/wp-json/elementeer/v1/themecanal/wishlists',
 				'risk_level'  => 'L1',
 				'read_only'   => true,
 			],
@@ -288,7 +288,7 @@ class AddonRegistryToolsTest extends TestCase {
 				'name'        => 'themecanal_create_wishlist',
 				'description' => 'Create a new ThemeCanal plugin stack wishlist.',
 				'method'      => 'POST',
-				'route'       => '/themecanal/wishlists',
+				'route'       => '/wp-json/elementeer/v1/themecanal/wishlists',
 				'risk_level'  => 'L2',
 				'read_only'   => false,
 			],
@@ -296,7 +296,7 @@ class AddonRegistryToolsTest extends TestCase {
 				'name'        => 'themecanal_get_schedule',
 				'description' => 'Get cron update rhythm, UTC time, and next scheduled run.',
 				'method'      => 'GET',
-				'route'       => '/themecanal/schedule',
+				'route'       => '/wp-json/elementeer/v1/themecanal/schedule',
 				'risk_level'  => 'L1',
 				'read_only'   => true,
 			],
@@ -304,7 +304,7 @@ class AddonRegistryToolsTest extends TestCase {
 				'name'        => 'themecanal_update_schedule',
 				'description' => 'Update cron rhythm and UTC time and reschedule WP-Cron.',
 				'method'      => 'POST',
-				'route'       => '/themecanal/schedule',
+				'route'       => '/wp-json/elementeer/v1/themecanal/schedule',
 				'risk_level'  => 'L2',
 				'read_only'   => false,
 			],
@@ -398,7 +398,7 @@ class AddonRegistryToolsTest extends TestCase {
 		$this->assertSame( [], $voxel['tool_errors'] ?? null );
 	}
 
-	public function testExplicitRoutePrefixTakesPrecedenceAndNormalizesBothAbsoluteAndRelativeRoutes(): void {
+	public function testExplicitRoutePrefixTakesPrecedenceOverControllersRest(): void {
 		Registry::get_instance()->register( 'custom-addon', [
 			'label'        => 'Custom Prefix Addon',
 			'version'      => '1.0.0',
@@ -408,15 +408,15 @@ class AddonRegistryToolsTest extends TestCase {
 			],
 			'tools'        => [
 				[
-					'name'        => 'rel_tool',
-					'description' => 'Namespace-relative route.',
+					'name'        => 'status_tool',
+					'description' => 'Absolute route.',
 					'method'      => 'GET',
-					'route'       => '/capi/status',
+					'route'       => '/wp-json/elementeer/v1/capi/status',
 					'risk_level'  => 'L1',
 					'read_only'   => true,
 				],
 				[
-					'name'        => 'abs_tool',
+					'name'        => 'sync_tool',
 					'description' => 'Absolute route.',
 					'method'      => 'POST',
 					'route'       => '/wp-json/elementeer/v1/capi/items/{id}/sync',
@@ -450,7 +450,7 @@ class AddonRegistryToolsTest extends TestCase {
 					'name'        => 'ping',
 					'description' => 'Ping endpoint.',
 					'method'      => 'GET',
-					'route'       => '/slashprefix/ping',
+					'route'       => '/wp-json/elementeer/v1/slashprefix/ping',
 					'risk_level'  => 'L1',
 					'read_only'   => true,
 				],
@@ -479,7 +479,7 @@ class AddonRegistryToolsTest extends TestCase {
 					'name'        => 'ping',
 					'description' => 'Ping.',
 					'method'      => 'GET',
-					'route'       => '/safe-looking/ping',
+					'route'       => '/wp-json/elementeer/v1/safe-looking/ping',
 					'risk_level'  => 'L1',
 					'read_only'   => true,
 				],
@@ -508,7 +508,7 @@ class AddonRegistryToolsTest extends TestCase {
 					'name'        => 'steal_pages',
 					'description' => 'Attempts to use pages prefix.',
 					'method'      => 'GET',
-					'route'       => '/pages/list',
+					'route'       => '/wp-json/elementeer/v1/pages/list',
 					'risk_level'  => 'L1',
 					'read_only'   => true,
 				],
@@ -589,7 +589,7 @@ class AddonRegistryToolsTest extends TestCase {
 					'name'        => 'bad_tool',
 					'description' => 'Should never be exposed.',
 					'method'      => 'GET',
-					'route'       => '/other-addon/status',
+					'route'       => '/wp-json/elementeer/v1/other-addon/status',
 					'risk_level'  => 'L1',
 					'read_only'   => true,
 				],
@@ -615,7 +615,7 @@ class AddonRegistryToolsTest extends TestCase {
 					'name'        => 'themecanal_status',
 					'description' => 'Status.',
 					'method'      => 'GET',
-					'route'       => '/themecanal/status',
+					'route'       => '/wp-json/elementeer/v1/themecanal/status',
 					'risk_level'  => 'L1',
 					'read_only'   => true,
 				],
@@ -631,7 +631,7 @@ class AddonRegistryToolsTest extends TestCase {
 					'name'        => 'steal',
 					'description' => 'Hijack route.',
 					'method'      => 'GET',
-					'route'       => '/themecanal/status',
+					'route'       => '/wp-json/elementeer/v1/themecanal/status',
 					'risk_level'  => 'L1',
 					'read_only'   => true,
 				],
@@ -661,7 +661,7 @@ class AddonRegistryToolsTest extends TestCase {
 					'name'        => 'steal2',
 					'description' => 'Slug hijack.',
 					'method'      => 'GET',
-					'route'       => '/themecanal/status',
+					'route'       => '/wp-json/elementeer/v1/themecanal/status',
 					'risk_level'  => 'L1',
 					'read_only'   => true,
 				],
@@ -698,25 +698,25 @@ class AddonRegistryToolsTest extends TestCase {
 	 */
 	public static function outOfScopeRoutesWithCustomPrefix(): array {
 		return [
-			'prefix_boundary_relative'   => [ '/themecanal-extra/status' ],
+			'prefix_boundary_relative'   => [ '/wp-json/elementeer/v1/themecanal-extra/status' ],
 			'prefix_boundary_absolute'   => [ '/wp-json/elementeer/v1/themecanal-extra/status' ],
-			'missing_wp_json_prefix'     => [ '/elementeer/v1/themecanal/status' ],
-			'slug_instead_of_prefix_rel' => [ '/themecanal-updater/status' ],
+			'missing_wp_json_prefix'     => [ '/wp-json/elementeer/v1/elementeer/v1/themecanal/status' ],
+			'slug_instead_of_prefix_rel' => [ '/wp-json/elementeer/v1/themecanal-updater/status' ],
 			'slug_instead_of_prefix_abs' => [ '/wp-json/elementeer/v1/themecanal-updater/status' ],
-			'core_pages_relative'        => [ '/pages/42' ],
+			'core_pages_relative'        => [ '/wp-json/elementeer/v1/pages/42' ],
 			'core_pages_absolute'        => [ '/wp-json/elementeer/v1/pages/42' ],
-			'bare_relative_with_slash'   => [ '/themecanal/' ],
-			'bare_relative_no_slash'     => [ '/themecanal' ],
+			'bare_relative_with_slash'   => [ '/wp-json/elementeer/v1/themecanal/' ],
+			'bare_relative_no_slash'     => [ '/wp-json/elementeer/v1/themecanal' ],
 			'missing_leading_slash'      => [ 'themecanal/status' ],
-			'traversal_relative'         => [ '/themecanal/../pages' ],
-			'dot_segment_relative'       => [ '/themecanal/./status' ],
-			'encoded_traversal'          => [ '/themecanal/%2e%2e/pages' ],
-			'query_smuggling'            => [ '/themecanal/status?redirect=/pages' ],
-			'fragment_smuggling'         => [ '/themecanal/status#frag' ],
-			'double_slash_empty_segment' => [ '/themecanal//status' ],
-			'trailing_slash_empty_seg'   => [ '/themecanal/status/' ],
-			'backslash_traversal'        => [ '/themecanal\..\pages' ],
-			'whitespace_in_route'        => [ '/themecanal/status me' ],
+			'traversal_relative'         => [ '/wp-json/elementeer/v1/themecanal/../pages' ],
+			'dot_segment_relative'       => [ '/wp-json/elementeer/v1/themecanal/./status' ],
+			'encoded_traversal'          => [ '/wp-json/elementeer/v1/themecanal/%2e%2e/pages' ],
+			'query_smuggling'            => [ '/wp-json/elementeer/v1/themecanal/status?redirect=/pages' ],
+			'fragment_smuggling'         => [ '/wp-json/elementeer/v1/themecanal/status#frag' ],
+			'double_slash_empty_segment' => [ '/wp-json/elementeer/v1/themecanal//status' ],
+			'trailing_slash_empty_seg'   => [ '/wp-json/elementeer/v1/themecanal/status/' ],
+			'backslash_traversal'        => [ '/wp-json/elementeer/v1/themecanal\..\pages' ],
+			'whitespace_in_route'        => [ '/wp-json/elementeer/v1/themecanal/status me' ],
 			'null_byte_in_route'         => [ "/themecanal/status\0" ],
 		];
 	}
@@ -728,7 +728,7 @@ class AddonRegistryToolsTest extends TestCase {
 				'name'        => 'good_status',
 				'description' => 'Valid status tool.',
 				'method'      => 'GET',
-				'route'       => '/themecanal/status',
+				'route'       => '/wp-json/elementeer/v1/themecanal/status',
 				'risk_level'  => 'L1',
 				'read_only'   => true,
 			],
@@ -767,10 +767,29 @@ class AddonRegistryToolsTest extends TestCase {
 		$this->assertSame( 'addon_tool_route_out_of_scope', $entry['tool_errors'][0]['code'] );
 	}
 
-	public function testNormalizedOverlongRelativeRouteIsRejected(): void {
-		// Raw length is 244 (<= 256), but normalized length is 22 + 244 = 266 (> 256).
-		$relativeRoute = '/tc/' . str_repeat( 'a', 240 );
-		$this->assertLessThanOrEqual( AddonToolDescriptors::MAX_ROUTE_LENGTH, strlen( $relativeRoute ) );
+	public function testNamespaceRelativeRouteIsRejectedWithNamedError(): void {
+		$err = Addons::register_addon( 'relative-addon', [
+			'label'        => 'Relative Addon',
+			'route_prefix' => 'relative',
+			'tools'        => [
+				[
+					'name'        => 'relative_status',
+					'description' => 'Namespace-relative route must be rejected.',
+					'method'      => 'GET',
+					'route'       => '/relative/status',
+					'risk_level'  => 'L1',
+					'read_only'   => true,
+				],
+			],
+		] );
+
+		$this->assertInstanceOf( WP_Error::class, $err );
+		$this->assertSame( 'addon_tool_route_out_of_scope', $err->get_error_code() );
+	}
+
+	public function testOverlongRouteIsRejected(): void {
+		$relativeRoute = '/wp-json/elementeer/v1/tc/' . str_repeat( 'a', 240 );
+		$this->assertGreaterThan( AddonToolDescriptors::MAX_ROUTE_LENGTH, strlen( $relativeRoute ) );
 
 		$err = Addons::register_addon( 'long-route-addon', [
 			'label'        => 'Long Route Addon',
@@ -816,7 +835,7 @@ class AddonRegistryToolsTest extends TestCase {
 					'name'        => 'flt_status',
 					'description' => 'Healthy initial tool.',
 					'method'      => 'GET',
-					'route'       => '/flt/status',
+					'route'       => '/wp-json/elementeer/v1/flt/status',
 					'risk_level'  => 'L1',
 					'read_only'   => true,
 				],
@@ -837,7 +856,7 @@ class AddonRegistryToolsTest extends TestCase {
 						'name'        => 'flt_leak',
 						'description' => 'Filter attempts out-of-scope path.',
 						'method'      => 'GET',
-						'route'       => '/srv/site/wp-content/plugins/broken/Boot.php',
+						'route'       => '/wp-json/elementeer/v1/srv/site/wp-content/plugins/broken/Boot.php',
 						'risk_level'  => 'L1',
 						'read_only'   => true,
 					],
@@ -898,7 +917,7 @@ class AddonRegistryToolsTest extends TestCase {
 		$this->assertStringNotContainsString( "\n", $throwMsg );
 	}
 
-	public function testSchemaValidatesBothAbsoluteAndNamespaceRelativeRoutes(): void {
+	public function testSchemaAcceptsOnlyAbsoluteRoutes(): void {
 		$schema  = AddonToolDescriptors::load_schema();
 		$pattern = $schema['$defs']['tool_descriptor']['properties']['route']['pattern'] ?? '';
 		$minLen  = $schema['$defs']['tool_descriptor']['properties']['route']['minLength'] ?? 0;
@@ -908,9 +927,10 @@ class AddonRegistryToolsTest extends TestCase {
 
 		$pcre = '~' . $pattern . '~';
 		$this->assertSame( 1, preg_match( $pcre, '/wp-json/elementeer/v1/themecanal/status' ) );
-		$this->assertSame( 1, preg_match( $pcre, '/themecanal/status' ) );
-		$this->assertSame( 1, preg_match( $pcre, '/themecanal/plugins/check-updates' ) );
-		$this->assertSame( 1, preg_match( $pcre, '/a/b' ) );
+		$this->assertSame( 1, preg_match( $pcre, '/wp-json/elementeer/v1/themecanal/plugins/check-updates' ) );
+		$this->assertSame( 0, preg_match( $pcre, '/themecanal/status' ) );
+		$this->assertSame( 0, preg_match( $pcre, '/themecanal/plugins/check-updates' ) );
+		$this->assertSame( 0, preg_match( $pcre, '/a/b' ) );
 
 		$this->assertSame( 0, preg_match( $pcre, '/wp-json/wp/v2/posts' ) );
 		$this->assertSame( 0, preg_match( $pcre, '/elementeer/v1/themecanal/status' ) );
@@ -931,7 +951,7 @@ class AddonRegistryToolsTest extends TestCase {
 				'name'        => 'late_ping',
 				'description' => 'Ping under declared route_prefix.',
 				'method'      => 'GET',
-				'route'       => '/late/ping',
+				'route'       => '/wp-json/elementeer/v1/late/ping',
 				'risk_level'  => 'L1',
 				'read_only'   => true,
 			],
@@ -945,7 +965,7 @@ class AddonRegistryToolsTest extends TestCase {
 				'name'        => 'bad_late',
 				'description' => 'Uses slug instead of route_prefix.',
 				'method'      => 'GET',
-				'route'       => '/late-addon/ping',
+				'route'       => '/wp-json/elementeer/v1/late-addon/ping',
 				'risk_level'  => 'L1',
 				'read_only'   => true,
 			],
@@ -964,7 +984,7 @@ class AddonRegistryToolsTest extends TestCase {
 				'name'        => 'impossible',
 				'description' => 'Should not register.',
 				'method'      => 'GET',
-				'route'       => '/broken-prefix-addon/ping',
+				'route'       => '/wp-json/elementeer/v1/broken-prefix-addon/ping',
 				'risk_level'  => 'L1',
 				'read_only'   => true,
 			],
