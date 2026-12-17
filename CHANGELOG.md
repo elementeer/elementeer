@@ -2,6 +2,13 @@
 
 Release notes for Elementeer. The ops-engine reads the section of the tag being released (for example `v2.4.1` reads `## 2.4.1`) and posts it as the release body. Older history is in the changelog section of `readme.txt`.
 
+## 2.7.0 — 2026-12-18
+
+- Add the addon tool descriptor contract (`addon-tool-descriptor-v1`): an addon declares its tools (`tools`), its `route_prefix` and its `tool_errors` when it registers, and the registry validates them. The route prefix resolves from the explicit `route_prefix`, then the `controllers.rest` segment, then the slug.
+- Accept only absolute tool routes under the addon's own prefix (`/wp-json/elementeer/v1/<prefix>/<subpath>`). A namespace-relative route is rejected with `addon_tool_route_out_of_scope` and reported in `tool_errors`; the addon stays registered and the site keeps running. Addons that declared relative routes must declare absolute ones (ThemeCanal Updater 0.11.1 does).
+- Isolate addon registration failures: one failing addon no longer breaks the others, and its failure is reported in `/addons/detailed`.
+- Register the additive `addon-gateway:invoke` capability scope that the MCP addon gateway requires.
+
 ## 2.6.0 — 2026-12-13
 
 - Fix the wizard routes: `Wizards::get_cached_assessment()` called `Assessment::get_assessment()` without its required `WP_REST_Request`, a fatal error on every wizard route (`wizard_health` returned the raw WordPress error page). The request is now passed through, the cached value is plain data and a `WP_Error` is propagated.

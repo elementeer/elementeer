@@ -3,7 +3,7 @@ Contributors: elementeer
 Tags: elementor, mcp, ai, rest-api, template-management
 Requires at least: 6.0
 Tested up to: 6.5
-Stable tag: 2.6.0
+Stable tag: 2.7.0
 Requires PHP: 8.0
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -72,6 +72,12 @@ Use the dedicated `/wp-json/elementeer/v1/library/import` endpoint with a `libra
 Yes. When Vamerli Studio is active alongside this plugin, the activation mode switches to `vamerli-embedded` or `vamerli-agency`, unlocking additional governance features.
 
 == Changelog ==
+
+= 2.7.0 =
+* Adds the addon tool descriptor contract: addons declare their tools, route prefix and tool errors at registration, and the registry validates them.
+* Accepts only absolute tool routes under the addon's own prefix; a relative route is rejected with `addon_tool_route_out_of_scope` and the addon stays registered.
+* Isolates addon registration failures so one failing addon no longer breaks the others; failures are listed in `/addons/detailed`.
+* Adds the `addon-gateway:invoke` capability scope for the MCP addon gateway.
 
 = 2.6.0 =
 * Fixes the wizard routes, which failed on every call because the assessment was requested without its REST request (`wizard_health` returned the raw WordPress error page).
