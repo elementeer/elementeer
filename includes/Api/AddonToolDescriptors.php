@@ -10,9 +10,9 @@ use WP_Error;
  * Validates, normalizes, and stores addon tool descriptors (schema v1).
  *
  * Every descriptor must stay strictly under `/wp-json/elementeer/v1/<route_prefix>/`
- * (accepted in absolute or namespace-relative `/<route_prefix>/...` form and
- * normalized to the absolute form). Rejected descriptors return a named WP_Error
- * without mutating other addons.
+ * and be declared in that absolute form. Namespace-relative routes are rejected:
+ * the addon adapts to this contract, not the other way round. Rejected descriptors
+ * return a named WP_Error without mutating other addons.
  */
 final class AddonToolDescriptors {
 
@@ -587,8 +587,8 @@ final class AddonToolDescriptors {
 	}
 
 	/**
-	 * Enforce that a tool route strictly stays inside `/wp-json/elementeer/v1/<prefix>/`
-	 * or namespace-relative `/<prefix>/`.
+	 * Enforce that a tool route is absolute and strictly stays inside
+	 * `/wp-json/elementeer/v1/<prefix>/`.
 	 */
 	public static function validate_route( string $slug, mixed $route, int $index = 0, string $toolName = '', ?string $routePrefix = null ): true|WP_Error {
 		$normalized = self::normalize_route( $slug, $route, $index, $toolName, $routePrefix );
@@ -642,16 +642,13 @@ final class AddonToolDescriptors {
 		}
 
 		$absolutePrefix = self::route_prefix_for_addon( $effectivePrefix );
-		$relativePrefix = '/' . $effectivePrefix . '/';
 
 		if ( \str_starts_with( $route, $absolutePrefix ) ) {
 			$subpath = \substr( $route, \strlen( $absolutePrefix ) );
-		} elseif ( \str_starts_with( $route, $relativePrefix ) ) {
-			$subpath = \substr( $route, \strlen( $relativePrefix ) );
 		} else {
 			return self::error(
 				self::ERROR_ROUTE_OUT_OF_SCOPE,
-				\sprintf( 'Tool route "%s" must lie under "%s".', $route, $absolutePrefix ),
+				\sprintf( 'Tool route "%s" must be an absolute path under "%s".', $route, $absolutePrefix ),
 				$context
 			);
 		}

@@ -51,8 +51,8 @@
           "type": "string",
           "minLength": 4,
           "maxLength": 256,
-          "pattern": "^(?:/wp-json/elementeer/v1/[a-z0-9][a-z0-9_-]{0,63}|/(?!wp-json/|elementeer/)[a-z0-9][a-z0-9_-]{0,63})/[a-zA-Z0-9_.{}:-]+(?:/[a-zA-Z0-9_.{}:-]+)*$",
-          "description": "REST route path strictly scoped under /wp-json/elementeer/v1/<route_prefix>/ (or namespace-relative /<route_prefix>/, normalized to /wp-json/elementeer/v1/<route_prefix>/... in responses) without traversal, percent-encoding, query strings, fragments, or empty segments."
+          "pattern": "^/wp-json/elementeer/v1/[a-z0-9][a-z0-9_-]{0,63}/[a-zA-Z0-9_.{}:-]+(?:/[a-zA-Z0-9_.{}:-]+)*$",
+          "description": "REST route path strictly scoped under /wp-json/elementeer/v1/<route_prefix>/; namespace-relative routes are rejected without traversal, percent-encoding, query strings, fragments, or empty segments."
         },
         "risk_level": {
           "type": "string",
